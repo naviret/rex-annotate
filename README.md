@@ -184,6 +184,10 @@ mise run test
 
 The tests use temporary store directories and a stand-in `rex` CLI. If `luac`, `luajit` or `lua` is installed they check the Lua module's syntax, and if the real `rex` CLI is found they load a config that requires the module with `rex config check`.
 
+### Timing log
+
+Set `REX_ANNOTATE_TRACE` to a file, or create `trace.jsonl` in the store folder, and every `rex-annotate` command appends one JSON line per step: how long each `rex` call, clipboard read and store write took, and when the window was drawn, the selection shown and the paste made. Each line has the command, its process ID and the wall-clock time. Delete the file to turn it off.
+
 ## License
 
 MIT

@@ -15,6 +15,8 @@ import re
 import tempfile
 from typing import Iterator
 
+from . import trace
+
 VERSION = 1
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 
@@ -101,7 +103,7 @@ class Store:
     @contextlib.contextmanager
     def transaction(self, session_id: str) -> Iterator[dict]:
         """Yield the session's document; write it back if the block succeeds."""
-        with self._lock(session_id):
+        with trace.span("store"), self._lock(session_id):
             doc = self._read(session_id)
             before = copy.deepcopy(doc)
             yield doc

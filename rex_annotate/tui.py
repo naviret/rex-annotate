@@ -5,7 +5,7 @@ import curses
 import os
 import time
 
-from . import app, clipboard, markdown, names, tree
+from . import app, clipboard, markdown, names, trace, tree
 from .editor import TextBuffer
 from .rexcli import RexError
 
@@ -181,7 +181,8 @@ class Annotate:
 
     def read_clipboard(self) -> None:
         try:
-            self.selection, self.source = clipboard.read()
+            with trace.span("clipboard read"):
+                self.selection, self.source = clipboard.read()
             self.clip_error = ""
         except clipboard.ClipboardError as e:
             self.selection, self.source, self.clip_error = "", "", str(e)
@@ -197,8 +198,10 @@ class Annotate:
         s = Screen(scr)
         s.put(0, 1, "rex-annotate: reading the selection…")
         scr.refresh()
+        trace.mark("window drawn")
         if self.delay:
-            time.sleep(self.delay)
+            with trace.span("wait for copy"):
+                time.sleep(self.delay)
         self.read_clipboard()
         if self.where:
             # The Lua module looked these up before opening the window.
@@ -210,8 +213,12 @@ class Annotate:
             except RexError as e:
                 self.message = f"Rex: {e}"
         count = self.pending_count()
+        shown = False
         while True:
             self.draw(s, count)
+            if not shown:
+                shown = True
+                trace.mark("selection shown")
             key = read_key(scr)
             if key is None:
                 continue

@@ -7,6 +7,8 @@ import subprocess
 import sys
 import urllib.parse
 
+from . import trace
+
 # Where the Rex app keeps the server it runs, and the copy inside the app.
 SERVER_CLI = "Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
 BUNDLE_CLI = "Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
@@ -67,10 +69,12 @@ class Rex:
         if session:
             argv += ["-s", session]
         argv += [method, "-"]
+        name = method + (" " + args["method"] if method == "block.method" and args and "method" in args else "")
         try:
-            res = subprocess.run(
-                argv, input=json.dumps(args or {}).encode(), capture_output=True, timeout=self.timeout
-            )
+            with trace.span("rex " + name):
+                res = subprocess.run(
+                    argv, input=json.dumps(args or {}).encode(), capture_output=True, timeout=self.timeout
+                )
         except (OSError, subprocess.TimeoutExpired) as e:
             raise RexError(f"{method}: {e}") from e
         if res.returncode != 0:

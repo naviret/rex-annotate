@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import datetime as _dt
 
-from . import markdown, names
+from . import markdown, names, trace
 from .rexcli import RexError
 
 
@@ -26,6 +26,7 @@ def paste(store, rex, pairs, session_id: str, block_id: str, send: bool) -> dict
         return {"pasted": 0}
     text = markdown.render(pairs)
     rex.deliver(session_id, block_id, text, send)
+    trace.mark("pasted", bytes=len(text.encode()))
     name, block = into_name(rex, session_id, block_id)
     by_session: dict[str, list[str]] = {}
     for doc, ann in pairs:
@@ -36,6 +37,7 @@ def paste(store, rex, pairs, session_id: str, block_id: str, send: bool) -> dict
             sid, ids, into=block_id, sent=send, into_name=name, into_block=block if sid == session_id else None
         )
         moved += len(entry["annotations"]) if entry else 0
+    trace.mark("moved to history", count=moved)
     return {"pasted": moved, "into": block_id, "into_name": name, "sent": send, "bytes": len(text.encode())}
 
 

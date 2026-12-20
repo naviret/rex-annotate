@@ -8,6 +8,7 @@ import sys
 from . import __version__, app, markdown, names
 from .rexcli import Rex, RexError, find_rex
 from .store import Store, StoreError
+from . import trace
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -89,11 +90,14 @@ def _print_json(obj) -> None:
 def main(argv=None) -> int:
     args = _parser().parse_args(argv)
     store = Store(args.data_dir)
+    trace.setup(store.dir, args.cmd)
     try:
         return _run(args, store)
     except (StoreError, RexError) as e:
         print(f"rex-annotate: {e}", file=sys.stderr)
         return 1
+    finally:
+        trace.mark("end")
 
 
 def _run(args, store: Store) -> int:
@@ -152,6 +156,7 @@ def _run(args, store: Store) -> int:
         ids = [i for i in args.ids.split(",") if i]
         entry = store.move_to_history(args.session, ids, into=args.block, sent=args.sent, into_name=name,
                                       into_block=block if args.where else None)
+        trace.mark("moved to history", count=len(entry["annotations"]) if entry else 0)
         print(json.dumps({"moved": len(entry["annotations"]) if entry else 0, "into_name": name}, ensure_ascii=False))
         return 0
     if c == "edit":

@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+jobs:
+  unit:
+    name: unit (${{ matrix.os }}, Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.12"]
+        include:
+          # The oldest Python the README promises.
+          - os: ubuntu-latest
+            python: "3.9"
+    runs-on: ${{ matrix.os }}
+    env:
+      MISE_PYTHON_VERSION: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: mise run setup
+      - run: mise exec -- python -V
+      # On macOS, rex comes inside the app: install it so the tests use the app's CLI.
+      # LuaJIT is Lua 5.1, the version Rex runs actions in.
+      - name: Install Rex and LuaJIT (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install --cask rex-app
+          # -s: the app has a dangling symlink inside, which plain -r fails on.
+          xattr -drs com.apple.quarantine /Applications/Rex.app
+          brew install luajit
+      # On Linux there is no rex or Lua here, so the Lua syntax and rex config checks skip;
+      # the integration job runs both.
+      - run: mise run test -- -rs
+
+  integration:
+    name: integration (headless Rex on Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Xvfb, xclip and Lua
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb xclip lua5.4
+      - name: Install Rex
+        run: |
+          curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh
+          rex version
+      - uses: jdx/mise-action@v5
+      - run: mise run setup
+      - name: Unit tests with the real rex CLI
+        run: mise run test
+      - name: Headless integration test
+        run: mise run integration

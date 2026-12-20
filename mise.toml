@@ -23,3 +23,11 @@ run = "python tests/e2e/run_e2e.py"
 [tasks."e2e:measure"]
 description = "End-to-end test, then time 5 annotate, save and paste runs"
 run = "python tests/e2e/run_e2e.py --measure 5"
+
+[tasks.integration]
+description = "Headless integration test against a Rex server (Linux; needs rex, Xvfb, xclip)"
+run = "python tests/integration/headless.py"
+
+[tasks."integration:container"]
+description = "Unit and integration tests in a throwaway Ubuntu container ($CONTAINER_CLI, default docker)"
+run = "sh tests/integration/run-in-container.sh"

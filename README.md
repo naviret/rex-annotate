@@ -193,6 +193,15 @@ mise run e2e:measure    # then time 5 annotate → save → paste runs (--measur
 
 `--measure` prints how long each part takes, seen from outside (key press to window, to selection, to pasted text, to the store) and from inside the plugin's own processes (each `rex` call, the clipboard read, the wait for the copy, the store).
 
+`tests/integration/headless.py` tests the plugin on Linux without the app. It starts its own X server (Xvfb, for the clipboard) and its own Rex server in a temporary folder, loads a config that requires the plugin, runs the actions with `rex do`, types into the windows with `rex send` and `rex send-key`, and checks the store and the pasted text. It needs `rex`, `Xvfb` and `xclip`, and refuses to run anywhere but Linux. On a Mac, run it in a throwaway Ubuntu container instead (`$CONTAINER_CLI`, default `docker`):
+
+```sh
+mise run integration             # on Linux
+mise run integration:container   # anywhere with a container runtime
+```
+
+CI (`.github/workflows/ci.yml`) runs the unit tests on Linux and macOS, and on the oldest supported Python, then the headless integration test on Linux with the real `rex`. On macOS it installs the Rex app, so the tests also use the CLI inside it.
+
 ### Timing log
 
 Set `REX_ANNOTATE_TRACE` to a file, or create `trace.jsonl` in the store folder, and every `rex-annotate` command appends one JSON line per step: how long each `rex` call, clipboard read and store write took, and when the window was drawn, the selection shown and the paste made. Each line has the command, its process ID and the wall-clock time. Delete the file to turn it off.

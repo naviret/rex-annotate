@@ -184,6 +184,15 @@ mise run test
 
 The tests use temporary store directories and a stand-in `rex` CLI. If `luac`, `luajit` or `lua` is installed they check the Lua module's syntax, and if the real `rex` CLI is found they load a config that requires the module with `rex config check`.
 
+`tests/e2e/run_e2e.py` tests the installed plugin in the running Rex app on macOS. It opens a session of its own, presses ⌘A, ⌘S, ⇧⌘S and ⇧⌘A as real key presses (posted with CoreGraphics), checks the windows, the store and what was pasted, then removes the session and its store file and puts your clipboard text back. The terminal app you run it from needs Accessibility access, to post the keys, and Automation (System Events) access, to check that Rex is in front. Rex comes to the front while it runs, so don't type until it switches back (`--back-to APP`, default Ghostty).
+
+```sh
+mise run e2e            # or: python3 tests/e2e/run_e2e.py
+mise run e2e:measure    # then time 5 annotate → save → paste runs (--measure 5)
+```
+
+`--measure` prints how long each part takes, seen from outside (key press to window, to selection, to pasted text, to the store) and from inside the plugin's own processes (each `rex` call, the clipboard read, the wait for the copy, the store).
+
 ### Timing log
 
 Set `REX_ANNOTATE_TRACE` to a file, or create `trace.jsonl` in the store folder, and every `rex-annotate` command appends one JSON line per step: how long each `rex` call, clipboard read and store write took, and when the window was drawn, the selection shown and the paste made. Each line has the command, its process ID and the wall-clock time. Delete the file to turn it off.

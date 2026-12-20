@@ -15,3 +15,11 @@ run = "uv pip install --quiet pytest"
 [tasks.test]
 description = "Unit tests"
 run = "python -m pytest -q"
+
+[tasks.e2e]
+description = "End-to-end test in the running Rex app (macOS)"
+run = "python tests/e2e/run_e2e.py"
+
+[tasks."e2e:measure"]
+description = "End-to-end test, then time 5 annotate, save and paste runs"
+run = "python tests/e2e/run_e2e.py --measure 5"

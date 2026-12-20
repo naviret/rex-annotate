@@ -1,0 +1,16 @@
+[package]
+name = "rex-annotate"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Annotate terminal output in Rex and paste the notes into another pane"
+license = "MIT"
+repository = "https://github.com/naviret/rex-annotate"
+publish = false
+
+[dependencies]
+jiff = "1.1.1"
+serde = { version = "1.0.230", features = ["derive"] }
+# preserve_order keeps keys in file order, so a file read and written back is unchanged.
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+tempfile = "3.27.0"

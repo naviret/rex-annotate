@@ -184,6 +184,13 @@ mise run test
 
 The tests use temporary store directories and a stand-in `rex` CLI. If `luac`, `luajit` or `lua` is installed they check the Lua module's syntax, and if the real `rex` CLI is found they load a config that requires the module with `rex config check`.
 
+The plugin is being ported to Rust (`Cargo.toml`, `src/`). So far that's the store, which writes the same files as the Python one: `tests/fixtures/make_store_fixtures.py` has the Python store run the operations in `tests/fixtures/store/scenario.json`, and the Rust tests run the same ones and must end with the same bytes.
+
+```sh
+mise run test:rust   # cargo test
+mise run lint:rust   # cargo fmt --check and clippy
+```
+
 `tests/e2e/run_e2e.py` tests the installed plugin in the running Rex app on macOS. It opens a session of its own, presses ⌘A, ⌘S, ⇧⌘S and ⇧⌘A as real key presses (posted with CoreGraphics), checks the windows, the store and what was pasted, then removes the session and its store file and puts your clipboard text back. The terminal app you run it from needs Accessibility access, to post the keys, and Automation (System Events) access, to check that Rex is in front. Rex comes to the front while it runs, so don't type until it switches back (`--back-to APP`, default Ghostty).
 
 ```sh

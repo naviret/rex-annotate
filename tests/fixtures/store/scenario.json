@@ -1,0 +1,73 @@
+{
+  "about": "Operations that the Python and Rust stores both run, with timestamps 2026-12-20T09:00:00+01:00, :01, :02 and so on. make_store_fixtures.py writes what Python ends with.",
+  "session": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e",
+  "ops": [
+    {
+      "op": "add",
+      "block": {"id": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8", "label": "shell", "title": "vim main.py", "cwd": "/work/api", "window": {"id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3", "label": "api", "index": 2}},
+      "selection": "$ make test\n\tFAIL \u001b[31mtest_paste\u001b[0m \u2717\nbell\u0007 del\u007f \u2028 ok \ud83c\udf89 caf\u00e9",
+      "comment": "why does \"make\" print \\ here?",
+      "session_label": "gentle-marsh"
+    },
+    {
+      "op": "add",
+      "block": {"id": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8", "label": "shell"},
+      "selection": "second",
+      "comment": "",
+      "session_label": "gentle-marsh"
+    },
+    {
+      "op": "add",
+      "block": {"id": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"},
+      "selection": "pasted one",
+      "comment": "sent already"
+    },
+    {"op": "set_comment", "id": "a2", "comment": "edited later"},
+    {"op": "set_comment", "id": "a99", "comment": "no such annotation"},
+    {
+      "op": "move_to_history",
+      "ids": ["a3"],
+      "into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
+      "sent": true,
+      "into_name": "gentle-marsh / tab 1 / claude",
+      "into_block": {"id": "block:01a25b89-ba6c-7789-a541-dce7b258f87c", "label": "claude", "title": "claude", "window": {"id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b4ffff", "label": "Window 1", "index": 1}}
+    },
+    {
+      "op": "add",
+      "block": {"id": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8", "pid": 4242, "title": "make test", "cwd": "", "label": null},
+      "selection": "merges into the block info",
+      "comment": ""
+    },
+    {
+      "op": "add",
+      "block": {"id": "block:01a25b89-ba6c-7789-a541-dce7b258aaaa", "label": "logs", "window": {"id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b4eeee", "label": "logs", "index": 3}},
+      "selection": "ERROR timeout",
+      "comment": "is this the same failure?"
+    },
+    {
+      "op": "add",
+      "block": {"id": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"},
+      "selection": "third",
+      "comment": "goes and comes back"
+    },
+    {
+      "op": "move_to_history",
+      "ids": ["a7", "a1", "zz"],
+      "into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
+      "sent": false,
+      "into_name": ""
+    },
+    {"op": "move_to_history", "ids": ["zz"], "into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c", "sent": false, "into_name": ""},
+    {"op": "restore", "ids": ["a1"]},
+    {"op": "delete", "ids": ["a2", "zz"]},
+    {"op": "clear", "window_id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b4eeee"},
+    {"op": "clear", "block_id": "block:nothing"},
+    {
+      "op": "add",
+      "block": {"id": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"},
+      "selection": "after the clear",
+      "comment": ""
+    },
+    {"op": "restore", "paste_id": "p4"}
+  ]
+}

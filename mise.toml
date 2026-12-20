@@ -3,6 +3,7 @@
 # uv first: its folder then comes first on PATH, so this uv wins over any copy installed into a Python.
 uv = "latest"
 python = "3.12"
+rust = { version = "1.100", components = "clippy,rustfmt" }
 
 [env]
 # mise makes the venv with the uv above, the same on every machine and in CI.
@@ -15,6 +16,14 @@ run = "uv pip install --quiet pytest"
 [tasks.test]
 description = "Unit tests"
 run = "python -m pytest -q"
+
+[tasks."test:rust"]
+description = "Rust unit tests"
+run = "cargo test --quiet"
+
+[tasks."lint:rust"]
+description = "Rust formatting and lints"
+run = ["cargo fmt --check", "cargo clippy --all-targets --quiet -- -D warnings"]
 
 [tasks.e2e]
 description = "End-to-end test in the running Rex app (macOS)"

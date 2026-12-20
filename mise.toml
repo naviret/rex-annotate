@@ -1,0 +1,17 @@
+# Tools and tasks for working on rex-annotate. `mise run setup` once, then `mise run test`.
+[tools]
+# uv first: its folder then comes first on PATH, so this uv wins over any copy installed into a Python.
+uv = "latest"
+python = "3.12"
+
+[env]
+# mise makes the venv with the uv above, the same on every machine and in CI.
+_.python.venv = { path = ".venv", create = true }
+
+[tasks.setup]
+description = "Install the test tools into .venv"
+run = "uv pip install --quiet pytest"
+
+[tasks.test]
+description = "Unit tests"
+run = "python -m pytest -q"

@@ -1,0 +1,85 @@
+import json
+import os
+import stat
+import sys
+import textwrap
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+SESSION = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e"
+WINDOW = "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3"
+BLOCK = "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+OTHER_BLOCK = "block:01a25b89-ba6c-7789-a541-dce7b258f87c"
+
+FAKE_REX = textwrap.dedent('''\
+    #!{python}
+    """Stand-in for the rex CLI: logs each api call and answers from canned data."""
+    import json, os, sys
+    argv = sys.argv[1:]
+    data = json.loads(sys.stdin.read() or "{{}}") if "-" in argv else {{}}
+    method = [a for a in argv if not a.startswith("-")][2] if "api" in argv else ""
+    if "-s" in argv:
+        method = argv[argv.index("-s") + 2]
+    with open(os.environ["FAKE_REX_LOG"], "a") as f:
+        f.write(json.dumps({{"method": method, "args": data}}) + "\\n")
+    if method == os.environ.get("FAKE_REX_FAIL"):
+        sys.stderr.write("boom\\n")
+        sys.exit(1)
+    canned = json.loads(os.environ.get("FAKE_REX_DATA", "{{}}"))
+    key = method + (":" + data.get("method", "") if method == "block.method" else "")
+    print(json.dumps(canned.get(key, {{}})))
+''')
+
+
+def canned():
+    return {
+        "session.view": {
+            "session_id": SESSION,
+            "label": "gentle-marsh",
+            "windows": [
+                {"window_id": "window:01a25b89-0000-0000-0000-00000000a11f", "label": "Window 99a11f28", "layers": []},
+                {
+                    "window_id": WINDOW,
+                    "label": "api",
+                    "layers": [{"kind": "tiled", "blocks": [{"block_id": BLOCK, "label": "shell"}]}],
+                },
+            ],
+        },
+        "block.method:title": {"title": "vim main.py"},
+        "block.method:process": {"foreground": {"cwd": "/h/u/projects/api"}},
+        "session.list": {"sessions": [{"session_id": SESSION, "label": "gentle-marsh"}]},
+    }
+
+
+@pytest.fixture
+def data_dir(tmp_path, monkeypatch):
+    d = tmp_path / "data"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    monkeypatch.delenv("REX_ANNOTATE_DIR", raising=False)
+    return str(d)
+
+
+@pytest.fixture
+def fake_rex(tmp_path, monkeypatch):
+    path = tmp_path / "bin" / "rex"
+    path.parent.mkdir()
+    path.write_text(FAKE_REX.format(python=sys.executable))
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    log = tmp_path / "rex.log"
+    monkeypatch.setenv("REX_ANNOTATE_REX", str(path))
+    monkeypatch.setenv("FAKE_REX_LOG", str(log))
+    monkeypatch.setenv("FAKE_REX_DATA", json.dumps(canned()))
+
+    class Fake:
+        exe = str(path)
+
+        @staticmethod
+        def calls():
+            if not log.exists():
+                return []
+            return [json.loads(line) for line in log.read_text().splitlines()]
+
+    return Fake

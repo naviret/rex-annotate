@@ -1,11 +1,7 @@
-//! The rex-annotate command. It only answers `--version`; bin/rex-annotate serves the subcommands.
+//! The rex-annotate command.
 
-fn main() {
-    match std::env::args().nth(1).as_deref() {
-        Some("--version") | Some("-V") => println!("rex-annotate {}", env!("CARGO_PKG_VERSION")),
-        _ => {
-            eprintln!("rex-annotate (Rust): no commands yet; use bin/rex-annotate");
-            std::process::exit(2);
-        }
-    }
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    ExitCode::from(rex_annotate::cli::main())
 }

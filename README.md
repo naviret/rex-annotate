@@ -184,7 +184,7 @@ mise run test
 
 The tests use temporary store directories and a stand-in `rex` CLI. If `luac`, `luajit` or `lua` is installed they check the Lua module's syntax, and if the real `rex` CLI is found they load a config that requires the module with `rex config check`.
 
-The plugin is being ported to Rust (`Cargo.toml`, `src/`). So far that's the store, which writes the same files as the Python one, and the display names and pasted Markdown. `tests/fixtures/make_fixtures.py` has the Python code run fixed inputs (the store operations in `tests/fixtures/store/scenario.json`, the Markdown and names cases in the script) and writes what it produces; the Rust tests run the same inputs and must produce the same bytes.
+The plugin is being ported to Rust (`Cargo.toml`, `src/`). So far that's the store, which writes the same files as the Python one, the display names and pasted Markdown, and the CLI commands that don't talk to Rex (`add`, which takes names only from the block ID for now, `list`, `render`, `move-to-history`, `edit`, `delete`, `clear`, `restore-from-history`, `path`). Run them with `cargo run -- <command>`. `tests/test_cli.py` runs on both CLIs, and `tests/test_cli_parity.py` runs one sequence of commands on both and compares the output and files, with timestamps replaced by `<TIME>`. `tests/fixtures/make_fixtures.py` has the Python code run fixed inputs (the store operations in `tests/fixtures/store/scenario.json`, the Markdown and names cases in the script) and writes what it produces; the Rust tests run the same inputs and must produce the same bytes.
 
 ```sh
 mise run test:rust   # cargo test

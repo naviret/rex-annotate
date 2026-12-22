@@ -9,6 +9,7 @@ repository = "https://github.com/naviret/rex-annotate"
 publish = false
 
 [dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
 jiff = "1.1.1"
 serde = { version = "1.0.230", features = ["derive"] }
 # preserve_order keeps keys in file order, so a file read and written back is unchanged.

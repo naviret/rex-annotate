@@ -225,6 +225,27 @@ fn home(get: &impl Fn(&str) -> Option<String>) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/"))
 }
 
+/// Your home folder: `$HOME` if set and not empty, else the OS lookup, without trailing
+/// slashes (`/` stays `/`).
+pub fn home_dir() -> PathBuf {
+    let home = home(&|k| std::env::var(k).ok().filter(|v| !v.is_empty()));
+    match home.to_str().map(|h| h.trim_end_matches('/')) {
+        Some("") => PathBuf::from("/"),
+        Some(h) => PathBuf::from(h),
+        None => home,
+    }
+}
+
+/// `path` with a leading `~` component replaced by your home folder.
+pub fn expand_home(path: impl Into<PathBuf>) -> PathBuf {
+    let path = path.into();
+    match path.strip_prefix("~") {
+        Ok(rest) if rest.as_os_str().is_empty() => home_dir(),
+        Ok(rest) => home_dir().join(rest),
+        Err(_) => path,
+    }
+}
+
 /// The name a session's files share, `<stem>.json` and `<stem>.lock`: the session ID with
 /// anything but letters, digits, `.`, `_` and `-` turned into `_`.
 pub fn session_file_stem(session_id: &str) -> String {
@@ -246,7 +267,7 @@ fn temp_prefix(session_id: &str) -> String {
     format!(".tmp-{}+", session_file_stem(session_id))
 }
 
-/// The current local time, e.g. `2026-12-20T09:00:00+01:00`.
+/// The current local time to the second, e.g. `2026-12-20T09:00:00+01:00`.
 pub fn now_iso() -> String {
     jiff::ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%S%:z").to_string()
 }
@@ -268,13 +289,8 @@ pub struct Store {
 impl Store {
     /// A store in `dir`; a leading `~` is your home folder.
     pub fn new(dir: impl Into<PathBuf>) -> Store {
-        let dir = dir.into();
-        let dir = match dir.strip_prefix("~") {
-            Ok(rest) => home(&|k| std::env::var(k).ok().filter(|v| !v.is_empty())).join(rest),
-            Err(_) => dir,
-        };
         Store {
-            dir,
+            dir: expand_home(dir),
             clock: Box::new(now_iso),
         }
     }

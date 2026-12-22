@@ -1,6 +1,8 @@
 import json
 import os
+import shutil
 import stat
+import subprocess
 import sys
 import textwrap
 
@@ -32,6 +34,22 @@ FAKE_REX = textwrap.dedent('''\
     key = method + (":" + data.get("method", "") if method == "block.method" else "")
     print(json.dumps(canned.get(key, {{}})))
 ''')
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "python_only(reason): run a CLI test on the Python binary only")
+
+
+@pytest.fixture(scope="session")
+def rust_bin():
+    """The Rust rex-annotate binary: $REX_ANNOTATE_RUST_BIN, else built once with cargo."""
+    if os.environ.get("REX_ANNOTATE_RUST_BIN"):
+        return os.environ["REX_ANNOTATE_RUST_BIN"]
+    if not shutil.which("cargo"):
+        pytest.skip("cargo not found, so there is no Rust binary to test")
+    subprocess.run(["cargo", "build", "--quiet"], cwd=ROOT, check=True)
+    target = os.path.join(ROOT, os.environ.get("CARGO_TARGET_DIR") or "target")
+    return os.path.join(target, "debug", "rex-annotate")
 
 
 def canned():

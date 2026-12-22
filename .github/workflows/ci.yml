@@ -43,6 +43,19 @@ jobs:
       # the integration job runs both.
       - run: mise run test -- -rs
 
+  rust:
+    name: rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: mise run lint:rust
+      - run: mise run test:rust
+
   integration:
     name: integration (headless Rex on Linux)
     runs-on: ubuntu-latest

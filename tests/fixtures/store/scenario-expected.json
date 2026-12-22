@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "session": {
+    "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e",
+    "label": "gentle-marsh"
+  },
+  "blocks": {
+    "block:01a25b89-ba6c-7789-a541-dce7b2190cc8": {
+      "id": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
+      "label": "shell",
+      "title": "make test",
+      "cwd": "/work/api",
+      "window": {
+        "id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3",
+        "label": "api",
+        "index": 2
+      },
+      "seen_at": "2026-12-20T09:00:16+01:00",
+      "pid": 4242
+    },
+    "block:01a25b89-ba6c-7789-a541-dce7b258f87c": {
+      "id": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
+      "label": "claude",
+      "title": "claude",
+      "window": {
+        "id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b4ffff",
+        "label": "Window 1",
+        "index": 1
+      },
+      "seen_at": "2026-12-20T09:00:07+01:00"
+    },
+    "block:01a25b89-ba6c-7789-a541-dce7b258aaaa": {
+      "id": "block:01a25b89-ba6c-7789-a541-dce7b258aaaa",
+      "label": "logs",
+      "window": {
+        "id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b4eeee",
+        "label": "logs",
+        "index": 3
+      },
+      "seen_at": "2026-12-20T09:00:11+01:00"
+    }
+  },
+  "pending": [
+    {
+      "id": "a1",
+      "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
+      "captured_at": "2026-12-20T09:00:01+01:00",
+      "selection": "$ make test\n\tFAIL \u001b[31mtest_paste\u001b[0m ✗\nbell\u0007 del   ok 🎉 café",
+      "comment": "why does \"make\" print \\ here?"
+    },
+    {
+      "id": "a3",
+      "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
+      "captured_at": "2026-12-20T09:00:05+01:00",
+      "selection": "pasted one",
+      "comment": "sent already"
+    },
+    {
+      "id": "a5",
+      "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
+      "captured_at": "2026-12-20T09:00:10+01:00",
+      "selection": "merges into the block info",
+      "comment": ""
+    },
+    {
+      "id": "a9",
+      "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
+      "captured_at": "2026-12-20T09:00:17+01:00",
+      "selection": "after the clear",
+      "comment": ""
+    }
+  ],
+  "history": [
+    {
+      "id": "p8",
+      "pasted_at": "2026-12-20T09:00:15+01:00",
+      "into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
+      "into_name": "",
+      "sent": false,
+      "annotations": [
+        {
+          "id": "a7",
+          "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
+          "captured_at": "2026-12-20T09:00:14+01:00",
+          "selection": "third",
+          "comment": "goes and comes back"
+        }
+      ]
+    }
+  ],
+  "next_id": 10
+}

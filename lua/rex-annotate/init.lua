@@ -238,7 +238,7 @@ local function paste(ctx, send)
   if send then
     extra[#extra + 1] = "--sent"
   end
-  local done = rex.json.decode(run(ctx, "mark-pasted", extra))
+  local done = rex.json.decode(run(ctx, "move-to-history", extra))
   return { message = string.format("Pasted %d into %s%s.", done.moved or 0, done.into_name or ctx.block_id,
     send and " and sent" or "") }
 end

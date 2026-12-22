@@ -73,7 +73,7 @@ def test_paste_nothing_pending(data_dir, fake_rex):
     assert fake_rex.calls() == []
 
 
-def test_edit_delete_clear_restore(data_dir, fake_rex):
+def test_edit_delete_clear_restore_from_history(data_dir, fake_rex):
     for sel in ("a", "b", "c"):
         run(data_dir, "add", "--session", SESSION, "--block", BLOCK, "--selection", sel, "--no-rex")
     assert run(data_dir, "edit", "--session", SESSION, "a1", "--comment", "new").returncode == 0
@@ -81,7 +81,7 @@ def test_edit_delete_clear_restore(data_dir, fake_rex):
     assert run(data_dir, "delete", "--session", SESSION, "a2").stdout.strip() == "1"
     run(data_dir, "paste", "--session", SESSION, "--block", BLOCK)
     entry = json.loads(run(data_dir, "list", "--history", "--json").stdout)[0]["history"][0]
-    assert run(data_dir, "restore", "--session", SESSION, "--paste", entry["id"]).stdout.strip() == "2"
+    assert run(data_dir, "restore-from-history", "--session", SESSION, "--paste", entry["id"]).stdout.strip() == "2"
     assert run(data_dir, "clear", "--session", SESSION, "--block", OTHER_BLOCK).stdout.strip() == "0"
     assert run(data_dir, "clear", "--session", SESSION).stdout.strip() == "2"
 
@@ -99,7 +99,7 @@ def test_store_dir_from_env(tmp_path, fake_rex):
     assert os.listdir(tmp_path / "envdir")
 
 
-def test_render_json_and_mark_pasted(data_dir, fake_rex):
+def test_render_json_and_move_to_history(data_dir, fake_rex):
     run(data_dir, "add", "--session", SESSION, "--block", BLOCK, "--selection", "one", "--comment", "c1", "--no-rex")
     run(data_dir, "add", "--session", SESSION, "--block", BLOCK, "--selection", "two", "--no-rex")
     r = run(data_dir, "render", "--session", SESSION, "--json")
@@ -107,7 +107,7 @@ def test_render_json_and_mark_pasted(data_dir, fake_rex):
     assert out["ids"] == ["a1", "a2"] and "## Annotations on terminal selections" in out["text"]
     where = json.dumps({"session": {"id": SESSION, "label": "gentle-marsh"},
                         "block": {"label": "shell", "window": {"id": WINDOW, "label": "api", "index": 2}}})
-    r = run(data_dir, "mark-pasted", "--session", SESSION, "--block", OTHER_BLOCK, "--ids", "a1", "--sent",
+    r = run(data_dir, "move-to-history", "--session", SESSION, "--block", OTHER_BLOCK, "--ids", "a1", "--sent",
             "--where", where)
     done = json.loads(r.stdout)
     assert done["moved"] == 1 and "gentle-marsh" in done["into_name"]
@@ -123,6 +123,6 @@ def test_render_json_when_nothing_is_pending(data_dir, fake_rex):
     assert json.loads(r.stdout) == {"text": "", "ids": []}
 
 
-def test_mark_pasted_rejects_bad_where(data_dir, fake_rex):
-    r = run(data_dir, "mark-pasted", "--session", SESSION, "--block", BLOCK, "--ids", "a1", "--where", "[1]")
+def test_move_to_history_rejects_bad_where(data_dir, fake_rex):
+    r = run(data_dir, "move-to-history", "--session", SESSION, "--block", BLOCK, "--ids", "a1", "--where", "[1]")
     assert r.returncode != 0 and "JSON object" in r.stderr

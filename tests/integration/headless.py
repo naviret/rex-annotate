@@ -328,10 +328,10 @@ class Harness:
     def manager_copy(self) -> str:
         # Restore the last paste, then copy the session's pending annotations with c.
         r = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "rex-annotate"), "--data-dir", self.data,
-                            "restore", "--session", self.session, "--ids", "a1"],
+                            "restore-from-history", "--session", self.session, "--ids", "a1"],
                            env=self.env, capture_output=True, timeout=20)
         if r.returncode != 0:
-            raise Fail(f"rex-annotate restore: {r.stderr.decode().strip()}")
+            raise Fail(f"rex-annotate restore-from-history: {r.stderr.decode().strip()}")
         self.clipboard_set("before copy")
         self.do("rex_annotate_manager")
         layer = self.wait_block(MANAGER_LABEL)

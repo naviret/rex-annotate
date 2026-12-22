@@ -1,8 +1,15 @@
 name: CI
 
+# Pushes to PR branches are covered by pull_request; push runs only for main.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A newer run for the same ref cancels the one still in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

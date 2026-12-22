@@ -1,0 +1,416 @@
+{
+  "short_id": [
+    {
+      "args": [
+        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+      ],
+      "out": "190cc8"
+    },
+    {
+      "args": [
+        ""
+      ],
+      "out": "?"
+    },
+    {
+      "args": [
+        "plain"
+      ],
+      "out": "a"
+    },
+    {
+      "args": [
+        "x:ABCDEF12"
+      ],
+      "out": "cdef12"
+    },
+    {
+      "args": [
+        "session:zz"
+      ],
+      "out": "session:zz"
+    },
+    {
+      "args": [
+        "a:b:c0ffee"
+      ],
+      "out": "c0ffee"
+    },
+    {
+      "args": [
+        "ff"
+      ],
+      "out": "ff"
+    },
+    {
+      "args": [
+        "block:"
+      ],
+      "out": "block:"
+    }
+  ],
+  "block_name": [
+    {
+      "args": [
+        {
+          "label": "claude",
+          "title": "t"
+        },
+        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+      ],
+      "out": "claude"
+    },
+    {
+      "args": [
+        {
+          "label": "  claude  "
+        },
+        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+      ],
+      "out": "claude"
+    },
+    {
+      "args": [
+        {
+          "label": "shell",
+          "title": "vim main.py"
+        },
+        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+      ],
+      "out": "vim main.py"
+    },
+    {
+      "args": [
+        {
+          "label": "shell",
+          "title": "  "
+        },
+        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+      ],
+      "out": "190cc8"
+    },
+    {
+      "args": [
+        {
+          "label": " ",
+          "title": "\u001fvim\u001f"
+        },
+        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+      ],
+      "out": "vim"
+    },
+    {
+      "args": [
+        {
+          "label": "Shell"
+        },
+        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+      ],
+      "out": "Shell"
+    },
+    {
+      "args": [
+        {
+          "id": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+        },
+        ""
+      ],
+      "out": "190cc8"
+    },
+    {
+      "args": [
+        {
+          "id": ""
+        },
+        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+      ],
+      "out": "190cc8"
+    },
+    {
+      "args": [
+        {},
+        ""
+      ],
+      "out": "?"
+    },
+    {
+      "args": [
+        null,
+        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+      ],
+      "out": "190cc8"
+    }
+  ],
+  "window_name": [
+    {
+      "args": [
+        {
+          "label": "api",
+          "index": 3
+        }
+      ],
+      "out": "api"
+    },
+    {
+      "args": [
+        {
+          "label": " api ",
+          "index": 3
+        }
+      ],
+      "out": "api"
+    },
+    {
+      "args": [
+        {
+          "label": "Window 99a11f28",
+          "index": 2
+        }
+      ],
+      "out": "tab 2"
+    },
+    {
+      "args": [
+        {
+          "label": "Window ABC",
+          "index": 2
+        }
+      ],
+      "out": "tab 2"
+    },
+    {
+      "args": [
+        {
+          "label": "Window 1x",
+          "index": 2
+        }
+      ],
+      "out": "Window 1x"
+    },
+    {
+      "args": [
+        {
+          "label": "Window  1",
+          "index": 2
+        }
+      ],
+      "out": "Window  1"
+    },
+    {
+      "args": [
+        {
+          "label": "window 1",
+          "index": 2
+        }
+      ],
+      "out": "window 1"
+    },
+    {
+      "args": [
+        {
+          "label": "",
+          "index": 1
+        }
+      ],
+      "out": "tab 1"
+    },
+    {
+      "args": [
+        {
+          "label": "",
+          "index": 0,
+          "id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3"
+        }
+      ],
+      "out": "window b49aa3"
+    },
+    {
+      "args": [
+        {
+          "label": "Window 99a11f28",
+          "id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3"
+        }
+      ],
+      "out": "window b49aa3"
+    },
+    {
+      "args": [
+        {
+          "id": ""
+        }
+      ],
+      "out": "window ?"
+    },
+    {
+      "args": [
+        {}
+      ],
+      "out": "window ?"
+    },
+    {
+      "args": [
+        null
+      ],
+      "out": "window ?"
+    }
+  ],
+  "session_name": [
+    {
+      "args": [
+        {
+          "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e",
+          "label": "gentle-marsh"
+        }
+      ],
+      "out": "gentle-marsh"
+    },
+    {
+      "args": [
+        {
+          "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e",
+          "label": " gm\u001f"
+        }
+      ],
+      "out": "gm"
+    },
+    {
+      "args": [
+        {
+          "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e",
+          "label": "   "
+        }
+      ],
+      "out": "9f134e"
+    },
+    {
+      "args": [
+        {
+          "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e"
+        }
+      ],
+      "out": "9f134e"
+    },
+    {
+      "args": [
+        {}
+      ],
+      "out": "?"
+    }
+  ],
+  "tilde": [
+    {
+      "args": [
+        "/h/u/projects/api",
+        "/h/u"
+      ],
+      "out": "~/projects/api"
+    },
+    {
+      "args": [
+        "/h/u",
+        "/h/u"
+      ],
+      "out": "~"
+    },
+    {
+      "args": [
+        "/h/u/",
+        "/h/u"
+      ],
+      "out": "~/"
+    },
+    {
+      "args": [
+        "/h/u2/x",
+        "/h/u"
+      ],
+      "out": "/h/u2/x"
+    },
+    {
+      "args": [
+        "/h/u/x",
+        "/h/u/"
+      ],
+      "out": "~/x"
+    },
+    {
+      "args": [
+        "/h/other/x",
+        "/h/u"
+      ],
+      "out": "/h/other/x"
+    },
+    {
+      "args": [
+        "relative/x",
+        "/h/u"
+      ],
+      "out": "relative/x"
+    },
+    {
+      "args": [
+        "",
+        "/h/u"
+      ],
+      "out": ""
+    },
+    {
+      "args": [
+        "/x",
+        "/"
+      ],
+      "out": "~/x"
+    },
+    {
+      "args": [
+        "/h/u/x",
+        ""
+      ],
+      "out": "/h/u/x"
+    }
+  ],
+  "location": [
+    {
+      "args": [
+        {
+          "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e",
+          "label": "gentle-marsh"
+        },
+        {
+          "label": "shell",
+          "title": "",
+          "window": {
+            "label": "Window 1",
+            "index": 1
+          }
+        },
+        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+      ],
+      "out": "gentle-marsh / tab 1 / 190cc8"
+    },
+    {
+      "args": [
+        {
+          "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e"
+        },
+        {
+          "label": "claude",
+          "window": {
+            "label": "review",
+            "index": 2
+          }
+        },
+        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+      ],
+      "out": "9f134e / review / claude"
+    },
+    {
+      "args": [
+        {},
+        null,
+        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
+      ],
+      "out": "? / window ? / 190cc8"
+    }
+  ]
+}

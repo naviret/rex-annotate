@@ -28,9 +28,9 @@ fn doc() -> SessionDoc {
             OTHER_BLOCK: {"label": "claude", "cwd": "/srv", "window": {"label": "review", "index": 2}},
         },
         "pending": [
-            {"id": "a1", "block": BLOCK, "captured_at": "2026-12-19T10:00:00+00:00", "selection": "make test\nFAILED\n", "comment": "why?"},
-            {"id": "a2", "block": OTHER_BLOCK, "captured_at": "2026-12-19T10:01:00+00:00", "selection": "x", "comment": "a\n\nb"},
-            {"id": "a3", "block": BLOCK, "captured_at": "2026-12-19T10:02:00+00:00", "selection": "", "comment": "only a note"},
+            {"id": "a1", "block": BLOCK, "captured_at": "2026-12-19T10:00:00Z", "selection": "make test\nFAILED\n", "comment": "why?"},
+            {"id": "a2", "block": OTHER_BLOCK, "captured_at": "2026-12-19T10:01:00Z", "selection": "x", "comment": "a\n\nb"},
+            {"id": "a3", "block": BLOCK, "captured_at": "2026-12-19T10:02:00Z", "selection": "", "comment": "only a note"},
         ],
     }))
     .unwrap()
@@ -113,7 +113,7 @@ fn mixed_sessions_render_like_the_fixture() {
 fn equal_timestamps_keep_input_order() {
     let note = |id: &str, block: &str, second: u32, comment: &str| {
         json!({
-            "id": id, "block": block, "captured_at": format!("2026-12-19T10:00:{second:02}+00:00"),
+            "id": id, "block": block, "captured_at": format!("2026-12-19T10:00:{second:02}Z"),
             "selection": "", "comment": comment,
         })
     };
@@ -173,7 +173,7 @@ fn order_is_by_time_not_by_text() {
 #[test]
 fn unparseable_times_come_first_in_input_order() {
     let got = comments(vec![
-        note_at("dated", BLOCK, "2026-12-20T09:00:00+00:00"),
+        note_at("dated", BLOCK, "2026-12-20T09:00:00Z"),
         note_at("garbled", BLOCK, "yesterday"),
         note_at("empty", BLOCK, ""),
     ]);

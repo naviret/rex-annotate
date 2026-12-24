@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as _dt
 
 from . import markdown, names, trace
+from .store import from_iso
 from .rexcli import RexError
 
 
@@ -49,7 +50,7 @@ def paste_pending(store, rex, session_id: str, block_id: str, send: bool) -> dic
 def when(iso: str, now: _dt.datetime | None = None) -> str:
     """Short local time: "14:03" today, "yesterday 14:03", else "Dec 18 14:03"."""
     try:
-        t = _dt.datetime.fromisoformat(iso).astimezone()
+        t = from_iso(iso).astimezone()
     except (TypeError, ValueError):
         return iso or "?"
     now = (now or _dt.datetime.now()).astimezone()

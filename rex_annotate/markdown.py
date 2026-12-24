@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from . import names
+from .store import time_key
 
 HEADING = "## Annotations on terminal selections"
 
@@ -16,7 +17,7 @@ def fence_for(text: str) -> str:
 def group_by_block(items):
     """Order (doc, ann) pairs by block, blocks in order of first capture."""
     order, groups = [], {}
-    for doc, ann in sorted(items, key=lambda p: p[1].get("captured_at", "")):
+    for doc, ann in sorted(items, key=lambda p: time_key(p[1].get("captured_at", ""))):
         key = (doc["session"]["id"], ann["block"])
         if key not in groups:
             groups[key] = []

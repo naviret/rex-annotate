@@ -34,7 +34,7 @@ from rex_annotate import markdown, names  # noqa: E402
 from rex_annotate import store as store_mod  # noqa: E402
 
 SCENARIO = os.path.join(HERE, "store", "scenario.json")
-STAMP = "2026-12-20T09:00:{:02d}+01:00"
+STAMP = "2026-12-20T08:00:{:02d}Z"
 # The home folder the Markdown is rendered with, so cwd /work/api shows as ~/api.
 MARKDOWN_HOME = "/work"
 
@@ -63,15 +63,15 @@ EXTRA_FIELDS = {
     "version": 1,
     "session": {"id": "session:extra", "label": "with-extras", "colour": "teal"},
     "blocks": {
-        "block:x": {"seen_at": "2026-12-20T09:00:00+01:00", "id": "block:x", "pid": 7, "tags": ["a", "b"],
+        "block:x": {"seen_at": "2026-12-20T08:00:00Z", "id": "block:x", "pid": 7, "tags": ["a", "b"],
                     "window": {"index": 1, "id": "window:x", "zoomed": True}},
     },
     "pending": [
-        {"id": "a1", "block": "block:x", "captured_at": "2026-12-20T09:00:00+01:00", "selection": "x",
-         "comment": "", "edited_at": "2026-12-20T09:00:01+01:00", "tags": ["todo"], "score": 0.5},
+        {"id": "a1", "block": "block:x", "captured_at": "2026-12-20T08:00:00Z", "selection": "x",
+         "comment": "", "edited_at": "2026-12-20T08:00:01Z", "tags": ["todo"], "score": 0.5},
     ],
     "history": [
-        {"id": "p2", "pasted_at": "2026-12-20T09:00:02+01:00", "into": "block:x", "into_name": "", "sent": False,
+        {"id": "p2", "pasted_at": "2026-12-20T08:00:02Z", "into": "block:x", "into_name": "", "sent": False,
          "annotations": [], "via": "key"},
     ],
     "next_id": 3,
@@ -142,16 +142,19 @@ NAME_CASES = {
 }
 
 
-def ann(i, block, t, selection, comment):
-    return {"id": f"a{i}", "block": block, "captured_at": f"2026-12-20T09:00:{t:02d}+01:00",
-            "selection": selection, "comment": comment}
+def ann(i, block, t, selection, comment, local=False):
+    """An annotation made at second `t`; `local` writes the time with a +01:00 offset, as
+    older files do, instead of in UTC."""
+    at = f"2026-12-20T09:00:{t:02d}+01:00" if local else f"2026-12-20T08:00:{t:02d}Z"
+    return {"id": f"a{i}", "block": block, "captured_at": at, "selection": selection, "comment": comment}
 
 
 # Two sessions whose annotations interleave in time, across blocks; rendering groups
 # them by block, blocks in order of first capture. Annotations made in the same second
 # keep their input order, which is not their order by id, block, session or selection:
 # a8 and a7 share second 9 in one block, and at second 10 block:ffff06 and block:eeee05
-# are both new.
+# are both new. a5 and the other session's a2 have local times with an offset, which
+# order by moment among the UTC ones.
 MIXED = [
     {
         "version": 1,
@@ -169,7 +172,7 @@ MIXED = [
             ann(2, "block:bbbb02", 2, "has ``` inside and `` too", "\n\nfirst\n\nlast\n\n"),
             ann(3, "block:aaaa01", 4, "", "only a comment"),
             ann(4, "block:gone99", 5, "its block has no record", ""),
-            ann(5, "block:cccc03", 7, "````", "> already quoted"),
+            ann(5, "block:cccc03", 7, "````", "> already quoted", local=True),
             ann(6, "block:bbbb02", 8, "\n", "selection was only newlines"),
             ann(8, "block:aaaa01", 9, "zz", "same second as the next, listed first"),
             ann(7, "block:aaaa01", 9, "aa", "same second as the one before"),
@@ -187,7 +190,7 @@ MIXED = [
         },
         "pending": [
             ann(1, "block:dddd04", 3, "other session", "a"),
-            ann(2, "block:dddd04", 6, "x", ""),
+            ann(2, "block:dddd04", 6, "x", "", local=True),
             ann(3, "block:eeee05", 10, "aa new block", "same second as ffff06's first"),
         ],
         "history": [],

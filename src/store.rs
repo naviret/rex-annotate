@@ -10,6 +10,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -267,9 +268,22 @@ fn temp_prefix(session_id: &str) -> String {
     format!(".tmp-{}+", session_file_stem(session_id))
 }
 
-/// The current local time to the second, e.g. `2026-12-20T09:00:00+01:00`.
+/// The current time in UTC to the second, e.g. `2026-12-23T05:43:42Z`, the form every
+/// timestamp is stored in.
 pub fn now_iso() -> String {
-    jiff::ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%S%:z").to_string()
+    utc_iso(Timestamp::now())
+}
+
+/// `t` in UTC to the second, e.g. `2026-12-23T05:43:42Z`.
+fn utc_iso(t: Timestamp) -> String {
+    t.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+/// A stored timestamp as a moment, for ordering. Older files have local times with an
+/// offset (`2026-12-20T09:00:00+01:00`), newer ones UTC (`...Z`); text without an offset
+/// or that isn't a time gives None, which sorts first.
+pub fn moment(text: &str) -> Option<Timestamp> {
+    text.parse().ok()
 }
 
 /// A document as the store writes it: 2-space indent, non-ASCII as is, a final newline.
@@ -594,7 +608,7 @@ impl Store {
             doc.history.retain(|e| !e.annotations.is_empty());
             let n = back.len();
             doc.pending.append(&mut back);
-            doc.pending.sort_by(|a, b| a.captured_at.cmp(&b.captured_at));
+            doc.pending.sort_by_cached_key(|a| moment(&a.captured_at));
             Ok(n)
         })
     }

@@ -2,11 +2,13 @@
 
 pub mod cli;
 pub mod clipboard;
+pub mod comment_box;
 pub mod markdown;
 pub mod names;
 pub mod paste;
 pub mod process;
 pub mod rex;
 pub mod store;
+pub mod terminal;
 pub mod time;
 pub mod trace;

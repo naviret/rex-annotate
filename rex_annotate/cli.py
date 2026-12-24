@@ -47,7 +47,7 @@ def _parser() -> argparse.ArgumentParser:
     sp = cmd("render", "print this session's pending annotations as Markdown")
     sp.add_argument("--json", action="store_true", help='print {"text": ..., "ids": [...]} instead')
 
-    sp = cmd("mark-pasted", "move annotations to history after something else pasted them into a block", block=True)
+    sp = cmd("move-to-history", "move annotations to history after something else pasted them into a block", block=True)
     sp.add_argument("--ids", required=True, help="comma-separated annotation IDs")
     sp.add_argument("--sent", action="store_true", help="Enter was pressed after the paste")
     sp.add_argument("--where", type=_where, help="the session and target block records as JSON")
@@ -63,7 +63,7 @@ def _parser() -> argparse.ArgumentParser:
     sp.add_argument("--window", help="only this window ID")
     sp.add_argument("--block", help="only this block ID")
 
-    sp = cmd("restore", "move annotations from history back to pending")
+    sp = cmd("restore-from-history", "move annotations from history back to pending")
     g = sp.add_mutually_exclusive_group(required=True)
     g.add_argument("--paste", help="every annotation of this paste (history entry ID)")
     g.add_argument("--ids", nargs="+", help="annotation IDs")
@@ -149,7 +149,7 @@ def _run(args, store: Store) -> int:
         elif text:
             print(text)
         return 0
-    if c == "mark-pasted":
+    if c == "move-to-history":
         where = args.where or {}
         session, block = where.get("session"), dict(where.get("block") or {}, id=args.block)
         name = names.location(session, block, args.block)
@@ -170,7 +170,7 @@ def _run(args, store: Store) -> int:
     if c == "clear":
         print(store.clear(args.session, window_id=args.window, block_id=args.block))
         return 0
-    if c == "restore":
+    if c == "restore-from-history":
         print(store.restore(args.session, ann_ids=args.ids, paste_id=args.paste))
         return 0
     raise AssertionError(c)

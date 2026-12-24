@@ -34,7 +34,7 @@ Waiting brought its own trap, because not every client can copy. In Rex, anythin
 
 ⌘A took 564 ms from the key press until the selection showed, and ⇧⌘S took 142 ms until the text was in the pane. The timing log showed that most of it was the Python CLI running `rex api call` for each lookup: where the pane is, its title and directory, and the paste itself. Each call starts a process and connects to the server, about 33 to 40 ms a time.
 
-Actions in `init.lua` already run inside the Rex server, where `rex.call`, `rex.block.call` and `rex.session.*` reach it directly. The Lua module now makes every Rex call itself and hands the CLI what it needs: `--where` with the session, window and block names for the annotate window, and `render --json` and `mark-pasted` around a paste it sends with `block.event`. The CLI makes no Rex calls on these paths. ⌘A now shows the selection after 230 ms and ⇧⌘S pastes after 88 ms, most of which is Python starting.
+Actions in `init.lua` already run inside the Rex server, where `rex.call`, `rex.block.call` and `rex.session.*` reach it directly. The Lua module now makes every Rex call itself and hands the CLI what it needs: `--where` with the session, window and block names for the annotate window, and `render --json` and `move-to-history` around a paste it sends with `block.event`. The CLI makes no Rex calls on these paths. ⌘A now shows the selection after 230 ms and ⇧⌘S pastes after 88 ms, most of which is Python starting.
 
 ## Programs started from an action don't see a Rex terminal's PATH
 

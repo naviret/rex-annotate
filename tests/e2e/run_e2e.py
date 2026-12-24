@@ -466,7 +466,7 @@ def report(runs, records) -> str:
         lines.append(f"  {name:<36} {_stat([r[key] for r in runs])}")
     lines += ["", "Inside the annotate window (⌘A)"] + _inside(runs, records, "annotate", "key_a")
     lines += ["", "Inside rex-annotate render (⇧⌘S, before the paste)"] + _inside(runs, records, "render", "key_paste")
-    lines += ["", "Inside rex-annotate mark-pasted (⇧⌘S, after the paste)"] + _inside(runs, records, "mark-pasted", "key_paste")
+    lines += ["", "Inside rex-annotate move-to-history (⇧⌘S, after the paste)"] + _inside(runs, records, "move-to-history", "key_paste")
     return "\n".join(lines)
 
 

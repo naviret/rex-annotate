@@ -1,7 +1,9 @@
 //! rex-annotate: annotate terminal output in Rex and paste the notes into another pane.
 
+pub mod annotate;
 pub mod cli;
 pub mod clipboard;
+pub mod collapse;
 pub mod comment_box;
 pub mod markdown;
 pub mod names;

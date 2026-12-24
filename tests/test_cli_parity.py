@@ -31,7 +31,7 @@ def steps(home):
     as JSON; "code" only the exit code (clap and argparse word errors differently)."""
     s = ["--session", SESSION]
     return [
-        (["add", *s, "--block", BLOCK, "--selection", "héllo ✓ 🦀\nsecond", "--comment", "why\n\nmore", "--no-rex"],
+        (["add", *s, "--block", BLOCK, "--selection", "héllo ✓ 🦀\nsecond", "--comment", "why\n\nmore"],
          "", "text"),
         (["add", *s, "--block", BLOCK, "--comment", "- dash first"], "\x1b[31mred\x1b[0m\r\n\ttab\x07\rlast", "text"),
         (["add", *s, "--block", OTHER_BLOCK, "--selection", "   \n \t \n", "--comment", ""], "", "text"),
@@ -74,6 +74,26 @@ def steps(home):
     ]
 
 
+def rex_steps():
+    """Steps that call Rex, like those of steps() and with one more field: the API method that fails
+    in the step, if any."""
+    s = ["--session", SESSION]
+    paste = ["paste", *s, "--block", BLOCK]
+    return [
+        (["rex-path"], "", "text", None),
+        ([*paste, "--send"], "", "text", None),
+        (["add", *s, "--block", BLOCK, "--comment", "why ✓"], "FAILED\n", "text", None),
+        (["add", *s, "--block", OTHER_BLOCK, "--selection", "two"], "", "text", "session.view"),
+        (["add", *s, "--block", OTHER_BLOCK, "--selection", "three"], "", "text", None),
+        (["list", "--json"], "", "text", None),
+        ([*paste, "--send"], "", "text", "block.event"),
+        ([*paste, "--send"], "", "text", None),
+        (["add", *s, "--block", BLOCK, "--selection", "four"], "", "text", "block.method"),
+        (paste, "", "text", "session.view"),
+        (["list", "--history"], "", "text", None),
+    ]
+
+
 def replace_times(text, started):
     """`text` with its timestamps as <TIME>. Each must be from this run, and ISO ones must be UTC
     in whole seconds, like 2026-12-24T09:00:00Z."""
@@ -108,17 +128,20 @@ def result(r, data_dir, compare, started):
 
 
 def trace_shape(data_dir):
-    """The parts of the trace the e2e timing report reads: each command's events in order,
-    and the store spans of move-to-history."""
+    """The parts of the trace the e2e timing report reads: each command's events in order
+    with their counts, the calls to Rex, and the store spans of paste and move-to-history."""
     with open(os.path.join(data_dir, "trace.jsonl"), encoding="utf-8") as f:
         recs = [json.loads(line) for line in f]
-    return [(r["cmd"], r["event"], r.get("name"), "since_ms" in r or "ms" in r) for r in recs
-            if r["event"] != "span" or r["cmd"] == "move-to-history"]
+    return [(r["cmd"], r["event"], r.get("name"), r.get("bytes"), r.get("count"), "since_ms" in r or "ms" in r)
+            for r in recs if r["event"] != "span" or r["name"].startswith("rex ")
+            or r["cmd"] in ("paste", "move-to-history")]
 
 
-def test_rust_matches_python(tmp_path, rust_bin):
-    home = str(tmp_path / "home")
-    env = dict(os.environ, HOME=home, REX_ANNOTATE_REX="/nonexistent")
+def compare_clis(tmp_path, rust_bin, steps, env, spread_adds=False):
+    """Run each step on both CLIs and compare what they print, their store files, traces and Rex calls.
+
+    `spread_adds` makes each annotation in a second of its own."""
+    env = dict(os.environ, HOME=str(tmp_path / "home"), **env)
     env.pop("REX_ANNOTATE_TRACE", None)
     bins = {"python": [sys.executable, BIN], "rust": [rust_bin]}
     dirs = {name: str(tmp_path / name) for name in bins}
@@ -128,15 +151,14 @@ def test_rust_matches_python(tmp_path, rust_bin):
 
     started = dt.datetime.now().astimezone().replace(microsecond=0)
     diffs = []
-    for args, stdin, compare in steps(home):
-        if args[0] == "add":
-            # restore-from-history sorts by captured_at, which has whole seconds: annotations made
-            # in the same second would stay in the order they were restored in.
+    for args, stdin, compare, failing_method in steps:
+        if spread_adds and args[0] == "add":
             wait_for_next_second()
         got = {}
         for name, argv in bins.items():
+            step_env = dict(env, FAKE_REX_LOG=str(tmp_path / f"{name}-rex.log"), FAKE_REX_FAIL=failing_method or "")
             r = subprocess.run([*argv, "--data-dir", dirs[name], *args], input=stdin.encode(),
-                               capture_output=True, env=env)
+                               capture_output=True, env=step_env)
             got[name] = result(r, dirs[name], compare, started)
         if got["python"] != got["rust"]:
             diffs.append((args, got))
@@ -152,3 +174,25 @@ def test_rust_matches_python(tmp_path, rust_bin):
                     texts[name] = replace_times(fh.read().decode(), started)
             assert texts["python"] == texts["rust"], f
     assert trace_shape(dirs["python"]) == trace_shape(dirs["rust"])
+    calls = {name: rex_calls(tmp_path / f"{name}-rex.log") for name in bins}
+    assert calls["python"] == calls["rust"]
+    return calls["rust"]
+
+
+def rex_calls(log):
+    """The method and arguments of each API call the stand-in rex logged."""
+    return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+
+def test_rust_matches_python(tmp_path, rust_bin):
+    # restore-from-history sorts by captured_at, which has whole seconds: annotations made in the
+    # same second would stay in the order they were restored in.
+    all_steps = [(*step, None) for step in steps(str(tmp_path / "home"))]
+    calls = compare_clis(tmp_path, rust_bin, all_steps, {"REX_ANNOTATE_REX": "/nonexistent"}, spread_adds=True)
+    assert calls == []
+
+
+def test_rust_matches_python_with_rex(tmp_path, rust_bin, fake_rex):
+    calls = compare_clis(tmp_path, rust_bin, rex_steps(), {})
+    events = [c["args"]["event"]["type"] for c in calls if c["method"] == "block.event"]
+    assert events == ["paste", "paste", "key", "paste"]  # the first paste fails

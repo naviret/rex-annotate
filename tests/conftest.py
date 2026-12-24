@@ -36,10 +36,6 @@ FAKE_REX = textwrap.dedent('''\
 ''')
 
 
-def pytest_configure(config):
-    config.addinivalue_line("markers", "python_only(reason): run a CLI test on the Python binary only")
-
-
 @pytest.fixture(scope="session")
 def rust_bin():
     """The Rust rex-annotate binary: $REX_ANNOTATE_RUST_BIN, else built once with cargo."""

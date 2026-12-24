@@ -4,6 +4,7 @@ pub mod cli;
 pub mod clipboard;
 pub mod markdown;
 pub mod names;
+pub mod paste;
 pub mod process;
 pub mod rex;
 pub mod store;

@@ -1,4 +1,7 @@
+use std::path::Path;
+
 use super::*;
+use crate::rex::tests::StandInRex;
 
 struct Ran {
     code: u8,
@@ -6,11 +9,18 @@ struct Ran {
     err: String,
 }
 
-fn cli(dir: &std::path::Path, args: &[&str], stdin: &str) -> Ran {
+/// Run a command without Rex.
+fn cli(dir: &Path, args: &[&str], stdin: &str) -> Ran {
+    cli_with_rex(Path::new("/nonexistent"), dir, args, stdin)
+}
+
+/// Run a command with `rex` as the rex CLI.
+fn cli_with_rex(rex: &Path, dir: &Path, args: &[&str], stdin: &str) -> Ran {
     let mut argv = vec!["rex-annotate", "--data-dir", dir.to_str().unwrap()];
     argv.extend_from_slice(args);
+    let env = |k: &str| (k == "REX_ANNOTATE_REX").then(|| rex.to_str().unwrap().to_string());
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = run(argv, &mut stdin.as_bytes(), &mut out, &mut err);
+    let code = run(argv, &env, &mut stdin.as_bytes(), &mut out, &mut err);
     Ran {
         code,
         out: String::from_utf8(out).unwrap(),
@@ -144,11 +154,11 @@ fn store_errors_exit_1() {
 #[test]
 fn commands_not_ported_exit_2() {
     let dir = tempfile::tempdir().unwrap();
-    let r = cli(dir.path(), &["rex-path"], "");
+    let r = cli(dir.path(), &["manager", "--session", S, "--block", B], "");
     assert_eq!(r.code, 2);
     assert_eq!(
         r.err,
-        "rex-annotate: rex-path is not ported to Rust yet; use bin/rex-annotate\n"
+        "rex-annotate: manager is not ported to Rust yet; use bin/rex-annotate\n"
     );
 }
 
@@ -171,4 +181,69 @@ fn restore_takes_ids_or_a_paste() {
         "",
     );
     assert_eq!((r.code, r.out.as_str()), (0, "0\n"));
+}
+
+#[test]
+fn rex_path_prints_the_path_or_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let rex = StandInRex::new("");
+    let r = cli_with_rex(&rex.exe, dir.path(), &["rex-path"], "");
+    assert_eq!((r.code, r.out), (0, format!("{}\n", rex.exe.display())));
+    let r = cli(dir.path(), &["rex-path"], "");
+    assert_eq!((r.code, r.out.as_str()), (1, ""));
+    assert_eq!(
+        r.err,
+        "rex-annotate: rex CLI not found; set REX_ANNOTATE_REX to its path\n"
+    );
+}
+
+#[test]
+fn add_asks_rex_for_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let rex = StandInRex::new("");
+    let add = ["add", "--session", S, "--block", B, "--selection", "x"];
+    let r = cli_with_rex(&rex.exe, dir.path(), &add, "");
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    let doc = Store::new(dir.path()).load(S).unwrap();
+    assert_eq!(doc.session.label, "gentle-marsh");
+    assert_eq!(doc.blocks[B]["title"], "vim main.py");
+    assert_eq!(doc.blocks[B]["cwd"], "/h/u/projects/api");
+}
+
+#[test]
+fn add_without_a_rex_cli_saves_only_the_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = cli(
+        dir.path(),
+        &["add", "--session", S, "--block", B, "--selection", "x"],
+        "",
+    );
+    assert_eq!((r.code, r.out.as_str(), r.err.as_str()), (0, "a1\n", ""));
+    let doc = Store::new(dir.path()).load(S).unwrap();
+    let keys: Vec<&String> = doc.blocks[B].as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["id", "seen_at"]);
+}
+
+#[test]
+fn paste_that_cannot_press_enter_exits_1_and_is_not_repeated() {
+    let dir = tempfile::tempdir().unwrap();
+    let rex = StandInRex::new(r#"case "$input" in *'"type":"key"'*) echo boom >&2; exit 1;; esac"#);
+    cli(
+        dir.path(),
+        &["add", "--session", S, "--block", B, "--selection", "x"],
+        "",
+    );
+    let paste = ["paste", "--session", S, "--block", B, "--send"];
+    let r = cli_with_rex(&rex.exe, dir.path(), &paste, "");
+    assert_eq!((r.code, r.out.as_str()), (1, ""));
+    assert_eq!(
+        r.err,
+        "rex-annotate: pasted, but pressing Enter failed: block.event: boom\n"
+    );
+    let r = cli_with_rex(&rex.exe, dir.path(), &paste, "");
+    assert_eq!(
+        (r.code, r.out.as_str()),
+        (0, "No pending annotations in this session.\n")
+    );
+    assert_eq!(rex.event_types(), ["paste", "key"]);
 }

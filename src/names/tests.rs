@@ -74,7 +74,7 @@ fn tilde_rules() {
     assert_eq!(tilde("", "/h/u"), "");
 }
 
-/// Python would crash on these (`.strip()` on a number); here they count as missing.
+/// A label, title, id or window of the wrong JSON type counts as missing.
 #[test]
 fn values_that_are_not_strings_count_as_missing() {
     let b = obj(json!({"label": 5, "title": ["x"], "id": 7, "window": "tab"}));
@@ -87,9 +87,24 @@ fn values_that_are_not_strings_count_as_missing() {
 }
 
 #[test]
-fn trim_matches_pythons_strip() {
-    assert_eq!(trim("\x1c\x1d a b \x1e\x1f\u{a0}\u{3000}"), "a b");
-    assert_eq!(trim("\u{200b}x\u{200b}"), "\u{200b}x\u{200b}"); // zero-width space isn't whitespace in either
+fn tab_index_is_a_whole_number_of_at_least_one() {
+    let w = |index: Value| window_name(Some(&obj(json!({"label": "Window 1", "index": index}))));
+    assert_eq!(w(json!(2)), "tab 2");
+    for index in json!([0, -1, 2.5, 2.0, "3", true, null]).as_array().unwrap() {
+        assert_eq!(w(index.clone()), "window ?", "index {index}");
+    }
+    assert_eq!(window_name(Some(&obj(json!({"label": "Window 1"})))), "window ?");
+}
+
+#[test]
+fn names_are_trimmed_of_unicode_whitespace() {
+    let b = obj(json!({"label": "\u{a0}\u{3000}", "title": "\tvim main.py\u{a0}"}));
+    assert_eq!(block_name(Some(&b), BLOCK), "vim main.py");
+    let s = session(json!({"id": "session:x", "label": " gentle-marsh\n"}));
+    assert_eq!(session_name(&s), "gentle-marsh");
+    // Control separators and zero-width spaces aren't whitespace, so they stay.
+    let s = session(json!({"id": "session:x", "label": "\x1fgm\u{200b}"}));
+    assert_eq!(session_name(&s), "\x1fgm\u{200b}");
 }
 
 fn arg_obj(v: &Value) -> Option<JsonObject> {
@@ -100,9 +115,9 @@ fn arg_str(v: &Value) -> &str {
     v.as_str().unwrap()
 }
 
-/// Every case in names/cases.json gives what the Python functions gave.
+/// Every case in the fixture names/cases.json gives its recorded output.
 #[test]
-fn names_match_python() {
+fn names_match_the_fixture_cases() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/names/cases.json");
     let cases: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
     let mut checked = 0;

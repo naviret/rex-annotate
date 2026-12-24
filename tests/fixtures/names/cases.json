@@ -93,7 +93,7 @@
       "args": [
         {
           "label": " ",
-          "title": "\u001fvim\u001f"
+          "title": "　vim "
         },
         "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
       ],
@@ -268,7 +268,7 @@
       "args": [
         {
           "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e",
-          "label": " gm\u001f"
+          "label": " gm\t"
         }
       ],
       "out": "gm"

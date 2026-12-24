@@ -83,7 +83,7 @@ WINDOW_ID = "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3"
 SESSION_ID = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e"
 
 # Inputs for each names function. Each case is the function's arguments; None is a
-# missing record. \x1f and \u00a0 check that trimming matches Python's str.strip().
+# missing record. \u00a0 and \u3000 check that unicode whitespace is trimmed.
 NAME_CASES = {
     "short_id": [
         [BLOCK_ID], [""], ["plain"], ["x:ABCDEF12"], ["session:zz"], ["a:b:c0ffee"], ["ff"], ["block:"],
@@ -93,7 +93,7 @@ NAME_CASES = {
         [{"label": "  claude  "}, BLOCK_ID],
         [{"label": "shell", "title": "vim main.py"}, BLOCK_ID],
         [{"label": "shell", "title": "  "}, BLOCK_ID],
-        [{"label": "\u00a0", "title": "\x1fvim\x1f"}, BLOCK_ID],
+        [{"label": "\u00a0", "title": "\u3000vim\u00a0"}, BLOCK_ID],
         [{"label": "Shell"}, BLOCK_ID],
         [{"id": BLOCK_ID}, ""],
         [{"id": ""}, BLOCK_ID],
@@ -117,7 +117,7 @@ NAME_CASES = {
     ],
     "session_name": [
         [{"id": SESSION_ID, "label": "gentle-marsh"}],
-        [{"id": SESSION_ID, "label": " gm\x1f"}],
+        [{"id": SESSION_ID, "label": " gm\t"}],
         [{"id": SESSION_ID, "label": "   "}],
         [{"id": SESSION_ID}],
         [{}],
@@ -151,8 +151,7 @@ def ann(i, block, t, selection, comment):
 # them by block, blocks in order of first capture. Annotations made in the same second
 # keep their input order, which is not their order by id, block, session or selection:
 # a8 and a7 share second 9 in one block, and at second 10 block:ffff06 and block:eeee05
-# are both new. The burst in second 11 makes the list long enough that an unstable sort
-# reorders it.
+# are both new.
 MIXED = [
     {
         "version": 1,
@@ -190,10 +189,9 @@ MIXED = [
             ann(1, "block:dddd04", 3, "other session", "a"),
             ann(2, "block:dddd04", 6, "x", ""),
             ann(3, "block:eeee05", 10, "aa new block", "same second as ffff06's first"),
-            *(ann(i, "block:eeee05", 11, "", f"burst {i}") for i in range(4, 28)),
         ],
         "history": [],
-        "next_id": 28,
+        "next_id": 4,
     },
 ]
 

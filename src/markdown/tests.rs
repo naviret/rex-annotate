@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::*;
 use crate::store::SessionDoc;
@@ -17,7 +17,8 @@ fn read(name: &str) -> String {
     fs::read_to_string(fixtures().join(name)).unwrap()
 }
 
-/// The document from the Python test_markdown.py.
+/// A session with two blocks in two windows; the first block has two annotations around
+/// one in the second.
 fn doc() -> SessionDoc {
     serde_json::from_value(json!({
         "version": 1,
@@ -88,18 +89,18 @@ fn selection_without_comment() {
     assert!(render(&pending_items(&d), "/h/u").ends_with("```\nmake test\nFAILED\n```"));
 }
 
-/// The pasted text the Python code renders from the store scenario's final file.
+/// The store scenario's final file renders as the committed fixture.
 #[test]
-fn scenario_renders_like_python() {
+fn scenario_renders_like_the_fixture() {
     let doc: SessionDoc = serde_json::from_str(&read("store/scenario-expected.json")).unwrap();
     let mut items = pending_items(&doc);
     items.extend(doc.history.iter().flat_map(|e| e.annotations.iter().map(|a| (&doc, a))));
     assert_eq!(render(&items, "/work"), read("markdown/scenario.md"));
 }
 
-/// Two sessions whose annotations interleave across blocks, rendered like Python does.
+/// Two sessions whose annotations interleave across blocks render as the committed fixture.
 #[test]
-fn mixed_sessions_render_like_python() {
+fn mixed_sessions_render_like_the_fixture() {
     let docs: Vec<SessionDoc> = serde_json::from_str(&read("markdown/mixed-input.json")).unwrap();
     let items: Vec<Item<'_>> = docs.iter().flat_map(pending_items).collect();
     assert_eq!(render(&items, "/work"), read("markdown/mixed.md"));
@@ -138,4 +139,43 @@ fn equal_timestamps_keep_input_order() {
     expected.extend(burst.iter().map(String::as_str));
     expected.push("later");
     assert_eq!(comments, expected);
+}
+
+fn comments(pending: Vec<Value>) -> Vec<String> {
+    let d: SessionDoc = serde_json::from_value(json!({
+        "version": 1,
+        "session": {"id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e", "label": "gentle-marsh"},
+        "pending": pending,
+    }))
+    .unwrap();
+    let out = render(&pending_items(&d), "/h/u");
+    out.lines()
+        .filter_map(|l| l.strip_prefix("> "))
+        .map(str::to_string)
+        .collect()
+}
+
+fn note_at(id: &str, block: &str, captured_at: &str) -> Value {
+    json!({"id": id, "block": block, "captured_at": captured_at, "selection": "", "comment": id})
+}
+
+/// 09:00-08:00 is 17:00 UTC, so it comes after 12:00 UTC although its text sorts first.
+#[test]
+fn order_is_by_time_not_by_text() {
+    let got = comments(vec![
+        note_at("late", BLOCK, "2026-12-20T09:00:00-08:00"),
+        note_at("early", OTHER_BLOCK, "2026-12-20T12:00:00+00:00"),
+        note_at("middle", BLOCK, "2026-12-20T14:30:00Z"),
+    ]);
+    assert_eq!(got, ["early", "middle", "late"]);
+}
+
+#[test]
+fn unparseable_times_come_first_in_input_order() {
+    let got = comments(vec![
+        note_at("dated", BLOCK, "2026-12-20T09:00:00+00:00"),
+        note_at("garbled", BLOCK, "yesterday"),
+        note_at("empty", BLOCK, ""),
+    ]);
+    assert_eq!(got, ["garbled", "empty", "dated"]);
 }

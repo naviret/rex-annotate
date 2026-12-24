@@ -1,9 +1,8 @@
 //! Per-session annotation store: one JSON file per Rex session.
 //!
-//! Every write happens under an exclusive lock on `<stem>.lock` and lands with a
-//! temp file plus rename, so readers never see a half-written file. The files are
-//! the same as the ones the Python store writes, byte for byte, and both take the
-//! same lock, so the two can share a store.
+//! Every write happens under an exclusive flock on `<stem>.lock` and lands with a temp file
+//! plus rename, so readers never see a half-written file. Any program that writes these
+//! files must take the same lock.
 
 use std::fmt;
 use std::fs::{self, DirBuilder, File, OpenOptions};

@@ -385,11 +385,11 @@ fn load_all_removes_dead_temp_files() {
     s.add_annotation("session:other", &other_rec(), "b", "", None).unwrap();
     let mine = plant(&s, &format!("{}abc123.json", temp_prefix(SESSION)));
     let other = plant(&s, &format!("{}def456.json", temp_prefix("session:other")));
-    let python = plant(&s, ".tmp-k3j9x2.json");
+    let unnamed_temp = plant(&s, ".tmp-k3j9x2.json");
     assert_eq!(s.load_all().len(), 2);
     assert!(!mine.exists() && !other.exists());
     assert!(
-        python.exists(),
+        unnamed_temp.exists(),
         "a temp file without a session in its name is left alone"
     );
 }
@@ -422,7 +422,7 @@ fn add_needs_block_id() {
 }
 
 #[test]
-fn now_iso_looks_like_pythons() {
+fn now_iso_format() {
     let t = now_iso();
     // 2026-12-20T09:00:00+01:00
     assert_eq!(t.len(), 25, "{t}");
@@ -438,7 +438,7 @@ fn home_in_the_data_dir_is_expanded() {
     assert!(s.dir().ends_with("somewhere"));
 }
 
-// The same operations as the Python store, checked against what it wrote.
+// The operations in the scenario fixture, checked against the files it records.
 
 fn apply(s: &Store, session: &str, op: &Value) -> Value {
     let strs = |key: &str| -> Vec<&str> {
@@ -493,7 +493,7 @@ fn apply(s: &Store, session: &str, op: &Value) -> Value {
 }
 
 #[test]
-fn scenario_matches_the_python_store_byte_for_byte() {
+fn scenario_matches_the_fixture_byte_for_byte() {
     let scenario: Value = serde_json::from_str(&fs::read_to_string(fixtures().join("scenario.json")).unwrap()).unwrap();
     let session = scenario["session"].as_str().unwrap();
     let tick = AtomicUsize::new(0);

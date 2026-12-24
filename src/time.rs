@@ -70,6 +70,12 @@ mod tests {
     }
 
     #[test]
+    fn stored_utc_form() {
+        assert_eq!(short_time("2026-12-20T05:43:42Z", &now()), "Dec 20 06:43");
+        assert_eq!(short_time("2026-12-22T05:43:42Z", &now()), "06:43");
+    }
+
+    #[test]
     fn no_offset_means_local() {
         assert_eq!(short_time("2026-12-22T09:15:00", &now()), "09:15");
     }

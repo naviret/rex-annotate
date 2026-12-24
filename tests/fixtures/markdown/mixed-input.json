@@ -40,28 +40,28 @@
       {
         "id": "a1",
         "block": "block:aaaa01",
-        "captured_at": "2026-12-20T09:00:01+01:00",
+        "captured_at": "2026-12-20T08:00:01Z",
         "selection": "line one\nline two\n\n",
         "comment": "why?"
       },
       {
         "id": "a2",
         "block": "block:bbbb02",
-        "captured_at": "2026-12-20T09:00:02+01:00",
+        "captured_at": "2026-12-20T08:00:02Z",
         "selection": "has ``` inside and `` too",
         "comment": "\n\nfirst\n\nlast\n\n"
       },
       {
         "id": "a3",
         "block": "block:aaaa01",
-        "captured_at": "2026-12-20T09:00:04+01:00",
+        "captured_at": "2026-12-20T08:00:04Z",
         "selection": "",
         "comment": "only a comment"
       },
       {
         "id": "a4",
         "block": "block:gone99",
-        "captured_at": "2026-12-20T09:00:05+01:00",
+        "captured_at": "2026-12-20T08:00:05Z",
         "selection": "its block has no record",
         "comment": ""
       },
@@ -75,28 +75,28 @@
       {
         "id": "a6",
         "block": "block:bbbb02",
-        "captured_at": "2026-12-20T09:00:08+01:00",
+        "captured_at": "2026-12-20T08:00:08Z",
         "selection": "\n",
         "comment": "selection was only newlines"
       },
       {
         "id": "a8",
         "block": "block:aaaa01",
-        "captured_at": "2026-12-20T09:00:09+01:00",
+        "captured_at": "2026-12-20T08:00:09Z",
         "selection": "zz",
         "comment": "same second as the next, listed first"
       },
       {
         "id": "a7",
         "block": "block:aaaa01",
-        "captured_at": "2026-12-20T09:00:09+01:00",
+        "captured_at": "2026-12-20T08:00:09Z",
         "selection": "aa",
         "comment": "same second as the one before"
       },
       {
         "id": "a9",
         "block": "block:ffff06",
-        "captured_at": "2026-12-20T09:00:10+01:00",
+        "captured_at": "2026-12-20T08:00:10Z",
         "selection": "zz new block",
         "comment": "same second as eeee05's first"
       }
@@ -130,7 +130,7 @@
       {
         "id": "a1",
         "block": "block:dddd04",
-        "captured_at": "2026-12-20T09:00:03+01:00",
+        "captured_at": "2026-12-20T08:00:03Z",
         "selection": "other session",
         "comment": "a"
       },
@@ -144,7 +144,7 @@
       {
         "id": "a3",
         "block": "block:eeee05",
-        "captured_at": "2026-12-20T09:00:10+01:00",
+        "captured_at": "2026-12-20T08:00:10Z",
         "selection": "aa new block",
         "comment": "same second as ffff06's first"
       }

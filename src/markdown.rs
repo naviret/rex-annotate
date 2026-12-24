@@ -2,11 +2,10 @@
 
 use std::collections::HashMap;
 
-use jiff::Timestamp;
 use serde_json::Value;
 
 use crate::names::{self, text};
-use crate::store::{Annotation, SessionDoc};
+use crate::store::{self, Annotation, SessionDoc};
 
 pub const HEADING: &str = "## Annotations on terminal selections";
 
@@ -26,7 +25,7 @@ pub fn fence_for(text: &str) -> String {
 pub fn group_by_block<'a>(items: &[Item<'a>]) -> Vec<Item<'a>> {
     let mut by_time = items.to_vec();
     // A `captured_at` that doesn't parse sorts before every one that does.
-    by_time.sort_by_cached_key(|item| item.1.captured_at.parse::<Timestamp>().ok());
+    by_time.sort_by_cached_key(|item| store::moment(&item.1.captured_at));
     let mut order: Vec<(&str, &str)> = Vec::new();
     let mut groups: HashMap<(&str, &str), Vec<Item<'a>>> = HashMap::new();
     for item in by_time {

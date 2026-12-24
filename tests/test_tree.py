@@ -10,18 +10,18 @@ def docs():
             OTHER_BLOCK: {"label": "logs", "window": {"id": "window:w1", "label": "build", "index": 1}},
         },
         "pending": [
-            {"id": "a1", "block": BLOCK, "captured_at": "2026-12-19T10:00:00+00:00", "selection": "x\ny", "comment": "note"},
-            {"id": "a2", "block": OTHER_BLOCK, "captured_at": "2026-12-19T10:01:00+00:00", "selection": "z", "comment": ""},
+            {"id": "a1", "block": BLOCK, "captured_at": "2026-12-19T10:00:00Z", "selection": "x\ny", "comment": "note"},
+            {"id": "a2", "block": OTHER_BLOCK, "captured_at": "2026-12-19T10:01:00Z", "selection": "z", "comment": ""},
         ],
         "history": [
-            {"id": "p3", "pasted_at": "2026-12-19T11:00:00+00:00", "into": BLOCK, "into_name": "gentle-marsh / tab 2 / vim",
+            {"id": "p3", "pasted_at": "2026-12-19T11:00:00Z", "into": BLOCK, "into_name": "gentle-marsh / tab 2 / vim",
              "sent": True, "annotations": [{"id": "a0", "block": BLOCK, "selection": "old", "comment": ""}]},
         ],
     }
     closed = {"session": {"id": "session:gone", "label": "old-work"}, "blocks": {}, "history": [],
-              "pending": [{"id": "a1", "block": "block:x", "captured_at": "2026-12-20T00:00:00+00:00", "selection": "q"}]}
+              "pending": [{"id": "a1", "block": "block:x", "captured_at": "2026-12-20T00:00:00Z", "selection": "q"}]}
     other = {"session": {"id": "session:live", "label": "restless-atoll"}, "blocks": {}, "history": [],
-             "pending": [{"id": "a1", "block": "block:y", "captured_at": "2026-12-18T00:00:00+00:00", "selection": "r"}]}
+             "pending": [{"id": "a1", "block": "block:y", "captured_at": "2026-12-18T00:00:00Z", "selection": "r"}]}
     return [closed, other, current]
 
 

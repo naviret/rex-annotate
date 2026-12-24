@@ -75,13 +75,13 @@ def steps(home):
 
 
 def replace_times(text, started):
-    """`text` with its timestamps as <TIME>. Each must be from this run, and ISO ones must be local
-    time in whole seconds with a numeric offset, like 2026-12-24T10:00:00+01:00."""
+    """`text` with its timestamps as <TIME>. Each must be from this run, and ISO ones must be UTC
+    in whole seconds, like 2026-12-24T09:00:00Z."""
     now = dt.datetime.now().astimezone()
 
     def iso(m):
-        t = dt.datetime.fromisoformat(m[2])
-        assert m[2] == t.astimezone().isoformat(timespec="seconds"), f"timestamp format: {m[0]}"
+        assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", m[2]), f"timestamp format: {m[0]}"
+        t = dt.datetime.fromisoformat(m[2][:-1] + "+00:00")
         assert started <= t <= now, f"not a time from this run: {m[0]}"
         return m[1] + "<TIME>"
 

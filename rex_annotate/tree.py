@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from . import app, names
+from .store import time_key
 
 
 @dataclass
@@ -51,10 +52,10 @@ def _ann_node(doc, ann, depth, entry=None) -> Node:
     )
 
 
-def _last_activity(doc: dict) -> str:
+def _last_activity(doc: dict) -> tuple:
     stamps = [a.get("captured_at", "") for a in doc.get("pending", [])]
     stamps += [e.get("pasted_at", "") for e in doc.get("history", [])]
-    return max(stamps, default="")
+    return max((time_key(s) for s in stamps), default=time_key(""))
 
 
 def build(docs, tab: str, current: str | None, live: dict | None, needle: str = "") -> list[Node]:

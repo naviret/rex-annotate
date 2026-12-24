@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use jiff::Timestamp;
 use serde_json::Value;
 
 use crate::names::{self, text};
@@ -20,10 +21,12 @@ pub fn fence_for(text: &str) -> String {
 }
 
 /// The items ordered by block, with blocks in the order of their first annotation and
-/// each block's annotations in the order they were made.
+/// each block's annotations in the order they were made. Order is by the moment
+/// `captured_at` names, whatever its UTC offset; ties keep their input order.
 pub fn group_by_block<'a>(items: &[Item<'a>]) -> Vec<Item<'a>> {
     let mut by_time = items.to_vec();
-    by_time.sort_by(|a, b| a.1.captured_at.cmp(&b.1.captured_at));
+    // A `captured_at` that doesn't parse sorts before every one that does.
+    by_time.sort_by_cached_key(|item| item.1.captured_at.parse::<Timestamp>().ok());
     let mut order: Vec<(&str, &str)> = Vec::new();
     let mut groups: HashMap<(&str, &str), Vec<Item<'a>>> = HashMap::new();
     for item in by_time {

@@ -1,4 +1,4 @@
-//! The rex-annotate command. Its subcommands are still served by the Python CLI in bin/.
+//! The rex-annotate command. It only answers `--version`; bin/rex-annotate serves the subcommands.
 
 fn main() {
     match std::env::args().nth(1).as_deref() {

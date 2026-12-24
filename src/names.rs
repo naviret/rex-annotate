@@ -31,11 +31,11 @@ pub fn short_id(rex_id: &str) -> String {
 
 /// The block's label unless it's the default one, else its title, else its short ID.
 pub fn block_name(block: Option<&JsonObject>, block_id: &str) -> String {
-    let label = trim(text(block, "label"));
+    let label = text(block, "label").trim();
     if !label.is_empty() && label != DEFAULT_BLOCK_LABEL {
         return label.to_string();
     }
-    let title = trim(text(block, "title"));
+    let title = text(block, "title").trim();
     if !title.is_empty() {
         return title.to_string();
     }
@@ -43,14 +43,15 @@ pub fn block_name(block: Option<&JsonObject>, block_id: &str) -> String {
     short_id(if id.is_empty() { block_id } else { id })
 }
 
-/// The window's label unless it's a default `Window <hex>` one, else `tab <index>`, else
-/// `window <short id>`.
+/// The window's label unless it's a default `Window <hex>` one, else `tab <index>` when the
+/// index is a whole number of at least 1, else `window <short id>`.
 pub fn window_name(window: Option<&JsonObject>) -> String {
-    let label = trim(text(window, "label"));
+    let label = text(window, "label").trim();
     if !label.is_empty() && !is_default_window_label(label) {
         return label.to_string();
     }
-    if let Some(index) = window.and_then(|w| w.get("index")).and_then(index_text) {
+    let index = window.and_then(|w| w.get("index")).and_then(Value::as_u64);
+    if let Some(index) = index.filter(|n| *n >= 1) {
         return format!("tab {index}");
     }
     match text(window, "id") {
@@ -61,7 +62,7 @@ pub fn window_name(window: Option<&JsonObject>) -> String {
 
 /// The session's label, else its short ID.
 pub fn session_name(session: &Session) -> String {
-    match trim(&session.label) {
+    match session.label.trim() {
         "" => short_id(&session.id),
         label => label.to_string(),
     }
@@ -94,25 +95,11 @@ pub(crate) fn text<'a>(record: Option<&'a JsonObject>, key: &str) -> &'a str {
         .unwrap_or_default()
 }
 
-/// Trims unicode whitespace plus the separators `\x1c`–`\x1f`
-pub(crate) fn trim(s: &str) -> &str {
-    s.trim_matches(|c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
-}
-
 /// `Window ` followed by one or more hex digits, the label Rex gives an unnamed window.
 fn is_default_window_label(label: &str) -> bool {
     label
         .strip_prefix("Window ")
         .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_hexdigit()))
-}
-
-/// A window index worth showing: a non-zero number or a non-empty string.
-fn index_text(index: &Value) -> Option<String> {
-    match index {
-        Value::Number(n) if n.as_f64() != Some(0.0) => Some(n.to_string()),
-        Value::String(s) if !s.is_empty() => Some(s.clone()),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

@@ -147,6 +147,19 @@ def test_render_json_and_move_to_history(run, data_dir, fake_rex):
     assert fake_rex.calls() == []  # none of this asks Rex
 
 
+def test_list_history_says_whether_enter_was_pressed(run, data_dir, fake_rex):
+    for sel in ("one", "two"):
+        run(data_dir, "add", "--session", SESSION, "--block", BLOCK, "--selection", sel, "--no-rex")
+    where = json.dumps({"session": {"id": SESSION, "label": "gentle-marsh"}, "block": {"label": "shell"}})
+    move = ("move-to-history", "--session", SESSION, "--block", OTHER_BLOCK, "--where", where)
+    pastes = [json.loads(run(data_dir, *move, "--ids", "a1", "--sent").stdout),
+              json.loads(run(data_dir, *move, "--ids", "a2").stdout)]
+    lines = [ln for ln in run(data_dir, "list", "--history").stdout.splitlines() if "  Pasted " in ln]
+    assert len(lines) == 2
+    for line, paste, how in zip(lines, pastes, ("pasted + Enter", "pasted only")):
+        assert line.endswith(f" → {paste['into_name']} ({how})")
+
+
 def test_render_json_when_nothing_is_pending(run, data_dir, fake_rex):
     r = run(data_dir, "render", "--session", SESSION, "--json")
     assert json.loads(r.stdout) == {"text": "", "ids": []}

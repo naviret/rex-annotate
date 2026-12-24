@@ -53,10 +53,15 @@ def test_filter():
 
 
 def test_history_tree():
-    roots = tree.build(docs(), "history", SESSION, LIVE)
+    d = docs()
+    roots = tree.build(d, "history", SESSION, LIVE)
     assert len(roots) == 1
     (paste,) = roots[0].children
-    assert paste.label.startswith("Pasted ") and paste.label.endswith("→ gentle-marsh / tab 2 / vim (sent)")
+    assert paste.label.startswith("Pasted ")
+    assert paste.label.endswith("→ gentle-marsh / tab 2 / vim (pasted + Enter)")
+    paste.entry["sent"] = False
+    (paste,) = tree.build(d, "history", SESSION, LIVE)[0].children
+    assert paste.label.endswith("→ gentle-marsh / tab 2 / vim (pasted only)")
 
 
 def test_flatten_respects_expanded():

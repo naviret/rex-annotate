@@ -416,7 +416,7 @@ fn list_history(doc: &SessionDoc, io: &mut Io) -> io::Result<()> {
         } else {
             &entry.into_name
         };
-        let how = if entry.sent { "sent" } else { "not sent" };
+        let how = if entry.sent { "pasted + Enter" } else { "pasted only" };
         let when = short_time_now(&entry.pasted_at);
         writeln!(io.out, "  {}  Pasted {when} → {into} ({how})", entry.id)?;
         for ann in &entry.annotations {

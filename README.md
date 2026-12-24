@@ -62,7 +62,7 @@ The comment box takes Enter for new lines, arrow keys, Home/End (Ctrl+A/Ctrl+E),
 
 ## The manager
 
-Pending annotations are shown as a tree: session → window → block → annotations, with counts. The session you opened it from is expanded and first; sessions that no longer exist are marked `(closed)`. Tab switches to the history, where annotations are grouped by paste: `Pasted <when> → <block> (sent)`.
+Pending annotations are shown as a tree: session → window → block → annotations, with counts. The session you opened it from is expanded and first; sessions that no longer exist are marked `(closed)`. Tab switches to the history, where annotations are grouped by paste: `Pasted <when> → <block> (pasted + Enter)`, or `(pasted only)` if Enter wasn't pressed.
 
 | Key | Action |
 | --- | --- |

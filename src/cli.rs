@@ -1,0 +1,516 @@
+//! The rex-annotate command line: the one entry point for every store operation.
+//!
+//! Results go to stdout. Failures print `rex-annotate: <message>` on stderr and exit 1;
+//! bad arguments exit 2.
+
+use std::ffi::OsString;
+use std::fmt;
+use std::io::{self, Read, Write};
+
+use clap::{ArgGroup, Args, CommandFactory, FromArgMatches, Parser, Subcommand};
+use serde_json::{Value, json};
+
+use crate::markdown;
+use crate::names;
+use crate::store::{self, Annotation, JsonObject, Session, SessionDoc, Store, StoreError};
+use crate::time::short_time_now;
+use crate::trace::Trace;
+
+/// rex-annotate command line: the one entry point for every store operation.
+#[derive(Parser, Debug)]
+#[command(name = "rex-annotate", version, infer_long_args = true)]
+struct Cli {
+    /// store directory (default $REX_ANNOTATE_DIR or $XDG_DATA_HOME/rex-annotate)
+    #[arg(long, global = true)]
+    data_dir: Option<String>,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand, Debug)]
+enum Cmd {
+    /// open the annotate window for a block
+    Annotate(AnnotateArgs),
+    /// open the annotation manager
+    Manager(BlockRef),
+    /// paste this session's pending annotations into a block and move them to history
+    Paste(PasteArgs),
+    /// add an annotation (selection from --selection or stdin)
+    Add(AddArgs),
+    /// list annotations
+    List(ListArgs),
+    /// print this session's pending annotations as Markdown
+    Render(RenderArgs),
+    /// move annotations to history after something else pasted them into a block
+    MoveToHistory(MoveArgs),
+    /// replace a pending annotation's comment
+    Edit(EditArgs),
+    /// delete annotations from pending or history
+    Delete(DeleteArgs),
+    /// clear pending annotations in the session, a window or a block
+    Clear(ClearArgs),
+    /// move annotations from history back to pending
+    RestoreFromHistory(RestoreArgs),
+    /// print the store file for a session
+    Path(SessionRef),
+    /// print the rex CLI this tool uses
+    RexPath,
+}
+
+/// The session a command acts on: its session ID.
+#[derive(Args, Debug)]
+struct SessionRef {
+    /// Rex session ID
+    #[arg(long)]
+    session: String,
+}
+
+/// The block a command acts on: its session ID and block ID.
+#[derive(Args, Debug)]
+struct BlockRef {
+    /// Rex session ID
+    #[arg(long)]
+    session: String,
+    /// Rex block ID
+    #[arg(long = "block", value_name = "BLOCK")]
+    id: String,
+}
+
+#[derive(Args, Debug)]
+struct AnnotateArgs {
+    #[command(flatten)]
+    block: BlockRef,
+    /// the session and block records as JSON, from the Lua module; without it the window asks Rex
+    #[arg(long = "where", value_name = "WHERE", value_parser = parse_records)]
+    records: Option<JsonObject>,
+    /// seconds to wait before reading the clipboard
+    #[arg(long, default_value_t = 0.0)]
+    delay: f64,
+}
+
+#[derive(Args, Debug)]
+struct PasteArgs {
+    #[command(flatten)]
+    block: BlockRef,
+    /// press Enter after pasting
+    #[arg(long)]
+    send: bool,
+}
+
+#[derive(Args, Debug)]
+struct AddArgs {
+    #[command(flatten)]
+    block: BlockRef,
+    #[arg(long, default_value = "", allow_hyphen_values = true)]
+    comment: String,
+    /// selected text; read from stdin when left out
+    #[arg(long, allow_hyphen_values = true)]
+    selection: Option<String>,
+    /// do not ask Rex for names and cwd
+    #[arg(long)]
+    no_rex: bool,
+}
+
+#[derive(Args, Debug)]
+struct ListArgs {
+    /// only this session
+    #[arg(long)]
+    session: Option<String>,
+    /// list paste history instead of pending
+    #[arg(long)]
+    history: bool,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug)]
+struct RenderArgs {
+    /// Rex session ID
+    #[arg(long)]
+    session: String,
+    /// print {"text": ..., "ids": [...]} instead
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug)]
+struct MoveArgs {
+    #[command(flatten)]
+    block: BlockRef,
+    /// comma-separated annotation IDs
+    #[arg(long)]
+    ids: String,
+    /// Enter was pressed after the paste
+    #[arg(long)]
+    sent: bool,
+    /// the session and target block records as JSON
+    #[arg(long = "where", value_name = "WHERE", value_parser = parse_records)]
+    records: Option<JsonObject>,
+}
+
+#[derive(Args, Debug)]
+struct EditArgs {
+    /// Rex session ID
+    #[arg(long)]
+    session: String,
+    id: String,
+    #[arg(long, allow_hyphen_values = true)]
+    comment: String,
+}
+
+#[derive(Args, Debug)]
+struct DeleteArgs {
+    /// Rex session ID
+    #[arg(long)]
+    session: String,
+    #[arg(required = true)]
+    ids: Vec<String>,
+}
+
+#[derive(Args, Debug)]
+struct ClearArgs {
+    /// Rex session ID
+    #[arg(long)]
+    session: String,
+    /// only this window ID
+    #[arg(long)]
+    window: Option<String>,
+    /// only this block ID
+    #[arg(long)]
+    block: Option<String>,
+}
+
+#[derive(Args, Debug)]
+#[command(group(ArgGroup::new("paste_or_ids").required(true).args(["paste", "ids"])))]
+struct RestoreArgs {
+    /// Rex session ID
+    #[arg(long)]
+    session: String,
+    /// every annotation of this paste (history entry ID)
+    #[arg(long)]
+    paste: Option<String>,
+    /// annotation IDs
+    #[arg(long, num_args = 1..)]
+    ids: Option<Vec<String>>,
+}
+
+/// `--where`: a JSON object.
+fn parse_records(value: &str) -> std::result::Result<JsonObject, String> {
+    match serde_json::from_str(value) {
+        Ok(Value::Object(obj)) => Ok(obj),
+        Ok(_) => Err("must be a JSON object".to_string()),
+        Err(e) => Err(format!("not JSON: {e}")),
+    }
+}
+
+/// What a command fails with; printed as `rex-annotate: <message>`, exit 1.
+#[derive(Debug)]
+enum Error {
+    Store(StoreError),
+    Io(io::Error),
+    Message(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Store(e) => e.fmt(f),
+            Error::Io(e) => e.fmt(f),
+            Error::Message(m) => f.write_str(m),
+        }
+    }
+}
+
+impl From<StoreError> for Error {
+    fn from(e: StoreError) -> Error {
+        Error::Store(e)
+    }
+}
+
+impl From<io::Error> for Error {
+    fn from(e: io::Error) -> Error {
+        Error::Io(e)
+    }
+}
+
+type Result<T> = std::result::Result<T, Error>;
+
+/// Where a command reads and writes.
+struct Io<'a> {
+    stdin: &'a mut dyn Read,
+    out: &'a mut dyn Write,
+    err: &'a mut dyn Write,
+}
+
+/// Run the command line of this process and return its exit code.
+pub fn main() -> u8 {
+    run(
+        std::env::args_os(),
+        &mut io::stdin().lock(),
+        &mut io::stdout().lock(),
+        &mut io::stderr().lock(),
+    )
+}
+
+/// Run a command line (program name first) and return its exit code.
+pub fn run(
+    args: impl IntoIterator<Item = impl Into<OsString> + Clone>,
+    stdin: &mut dyn Read,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let mut io = Io { stdin, out, err };
+    let (cli, command_name) = match parse_command_line(args) {
+        Ok(parsed) => parsed,
+        Err(e) => return usage_error(&e, &mut io),
+    };
+    let store = open_store(cli.data_dir.as_deref());
+    let trace = Trace::setup(store.dir(), &command_name, |k| std::env::var(k).ok());
+    let code = run_command(&cli.cmd, &store, &trace, &mut io).unwrap_or_else(|e| {
+        let _ = writeln!(io.err, "rex-annotate: {e}");
+        1
+    });
+    trace.mark("end", &[]);
+    code
+}
+
+/// The store in `--data-dir`, else the default one.
+fn open_store(data_dir: Option<&str>) -> Store {
+    match data_dir.filter(|d| !d.is_empty()) {
+        Some(dir) => Store::new(dir),
+        None => Store::open_default(),
+    }
+}
+
+/// The parsed command line and the subcommand's name.
+fn parse_command_line(
+    args: impl IntoIterator<Item = impl Into<OsString> + Clone>,
+) -> clap::error::Result<(Cli, String)> {
+    let matches = Cli::command().try_get_matches_from(args)?;
+    let command_name = matches.subcommand_name().unwrap_or_default().to_string();
+    Ok((Cli::from_arg_matches(&matches)?, command_name))
+}
+
+/// Print a clap error, or help or the version, and return its exit code.
+fn usage_error(e: &clap::Error, io: &mut Io) -> u8 {
+    let text = e.render().to_string();
+    let to: &mut dyn Write = if e.use_stderr() { &mut *io.err } else { &mut *io.out };
+    let _ = to.write_all(text.as_bytes());
+    u8::try_from(e.exit_code()).unwrap_or(2)
+}
+
+fn run_command(cmd: &Cmd, store: &Store, trace: &Trace, io: &mut Io) -> Result<u8> {
+    match cmd {
+        Cmd::Annotate(_) => not_ported("annotate", io),
+        Cmd::Manager(_) => not_ported("manager", io),
+        Cmd::Paste(_) => not_ported("paste", io),
+        Cmd::RexPath => not_ported("rex-path", io),
+        Cmd::Add(args) => add(args, store, io),
+        Cmd::List(args) => list(args, store, io),
+        Cmd::Render(args) => render(args, store, io),
+        Cmd::MoveToHistory(args) => move_to_history(args, store, trace, io),
+        Cmd::Edit(args) => edit(args, store, io),
+        Cmd::Delete(args) => {
+            let ids: Vec<&str> = args.ids.iter().map(String::as_str).collect();
+            let n = store.delete_annotations(&args.session, &ids)?;
+            print_line(io, n)
+        }
+        Cmd::Clear(args) => {
+            let (window, block) = (args.window.as_deref(), args.block.as_deref());
+            let n = store.clear_annotations(&args.session, window, block)?;
+            print_line(io, n)
+        }
+        Cmd::RestoreFromHistory(args) => {
+            let ids: Vec<&str> = args.ids.iter().flatten().map(String::as_str).collect();
+            let paste = args.paste.as_deref();
+            let n = store.restore_from_history(&args.session, &ids, paste)?;
+            print_line(io, n)
+        }
+        Cmd::Path(args) => print_line(io, store.session_file_path(&args.session).display()),
+    }
+}
+
+fn print_line(io: &mut Io, line: impl fmt::Display) -> Result<u8> {
+    writeln!(io.out, "{line}")?;
+    Ok(0)
+}
+
+fn not_ported(name: &str, io: &mut Io) -> Result<u8> {
+    writeln!(
+        io.err,
+        "rex-annotate: {name} is not ported to Rust yet; use bin/rex-annotate"
+    )?;
+    Ok(2)
+}
+
+fn add(args: &AddArgs, store: &Store, io: &mut Io) -> Result<u8> {
+    let selection = match &args.selection {
+        Some(s) => s.clone(),
+        None => read_text(io.stdin)?,
+    };
+    // Rust add doesn't ask Rex for names yet; the block record has only its id.
+    let block = JsonObject::from_iter([("id".to_string(), Value::from(args.block.id.as_str()))]);
+    let ann = store.add_annotation(&args.block.session, &block, &selection, &args.comment, None)?;
+    print_line(io, ann.id)
+}
+
+/// All of stdin as text, line endings as they are.
+fn read_text(stdin: &mut dyn Read) -> Result<String> {
+    let mut bytes = Vec::new();
+    stdin.read_to_end(&mut bytes)?;
+    String::from_utf8(bytes).map_err(|_| Error::Message("stdin is not UTF-8 text".to_string()))
+}
+
+fn list(args: &ListArgs, store: &Store, io: &mut Io) -> Result<u8> {
+    let docs = match &args.session {
+        Some(session) => vec![store.load(session)?],
+        None => store.load_all(),
+    };
+    if args.json {
+        let key = if args.history { "history" } else { "pending" };
+        let entries = docs
+            .iter()
+            .map(|d| {
+                let items = if args.history {
+                    json!(d.history)
+                } else {
+                    json!(d.pending)
+                };
+                json!({"session": d.session, "blocks": d.blocks, key: items})
+            })
+            .collect::<Vec<_>>();
+        let text = serde_json::to_string_pretty(&entries).expect("store documents always serialise");
+        return print_line(io, text);
+    }
+    for doc in &docs {
+        if args.history {
+            list_history(doc, io)?;
+        } else {
+            list_pending(doc, io)?;
+        }
+    }
+    Ok(0)
+}
+
+fn list_pending(doc: &SessionDoc, io: &mut Io) -> io::Result<()> {
+    if doc.pending.is_empty() {
+        return Ok(());
+    }
+    session_line(&doc.session, io)?;
+    for ann in &doc.pending {
+        let block = doc.blocks.get(&ann.block).and_then(Value::as_object);
+        let place = names::location(&doc.session, block, &ann.block);
+        writeln!(io.out, "  {}  {place}  {}", ann.id, first_lines(ann))?;
+    }
+    Ok(())
+}
+
+fn list_history(doc: &SessionDoc, io: &mut Io) -> io::Result<()> {
+    if doc.history.is_empty() {
+        return Ok(());
+    }
+    session_line(&doc.session, io)?;
+    for entry in &doc.history {
+        let into = if entry.into_name.is_empty() {
+            &entry.into
+        } else {
+            &entry.into_name
+        };
+        let how = if entry.sent { "sent" } else { "not sent" };
+        let when = short_time_now(&entry.pasted_at);
+        writeln!(io.out, "  {}  Pasted {when} → {into} ({how})", entry.id)?;
+        for ann in &entry.annotations {
+            writeln!(io.out, "      {}  {}", ann.id, first_lines(ann))?;
+        }
+    }
+    Ok(())
+}
+
+fn session_line(session: &Session, io: &mut Io) -> io::Result<()> {
+    writeln!(io.out, "{}  {}", names::session_name(session), session.id)
+}
+
+/// The first non-blank line of the selection, quoted, and of the comment, each cut to
+/// 60 characters.
+fn first_lines(ann: &Annotation) -> String {
+    let first = |text: &str| -> String {
+        let line = text
+            .split('\n')
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .unwrap_or_default();
+        line.chars().take(60).collect()
+    };
+    let (selection, comment) = (first(&ann.selection), first(&ann.comment));
+    let selection = if selection.is_empty() {
+        "(no selection)".to_string()
+    } else {
+        format!("\"{selection}\"")
+    };
+    if comment.is_empty() {
+        selection
+    } else {
+        format!("{selection}  - {comment}")
+    }
+}
+
+fn render(args: &RenderArgs, store: &Store, io: &mut Io) -> Result<u8> {
+    let doc = store.load(&args.session)?;
+    let items = markdown::pending_items(&doc);
+    let home = store::home_dir();
+    let text = markdown::render(&items, &home.to_string_lossy());
+    if args.json {
+        let grouped = markdown::group_by_block(&items);
+        let ids: Vec<&str> = grouped.iter().map(|(_, ann)| ann.id.as_str()).collect();
+        return print_line(io, json!({"text": text, "ids": ids}));
+    }
+    if !text.is_empty() {
+        writeln!(io.out, "{text}")?;
+    }
+    Ok(0)
+}
+
+fn move_to_history(args: &MoveArgs, store: &Store, trace: &Trace, io: &mut Io) -> Result<u8> {
+    let given = args.records.as_ref();
+    let session = given
+        .and_then(|w| w.get("session"))
+        .and_then(Value::as_object)
+        .map(session_record)
+        .unwrap_or_default();
+    let mut block = given
+        .and_then(|w| w.get("block"))
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    block.insert("id".to_string(), Value::from(args.block.id.as_str()));
+    let name = names::location(&session, Some(&block), &args.block.id);
+    let ids: Vec<&str> = args.ids.split(',').filter(|i| !i.is_empty()).collect();
+    let into_block = given.map(|_| &block);
+    let entry = trace.span("store", || {
+        store.move_to_history(&args.block.session, &ids, &args.block.id, args.sent, &name, into_block)
+    })?;
+    let moved = entry.map_or(0, |e| e.annotations.len());
+    trace.mark("moved to history", &[("count", Value::from(moved))]);
+    print_line(io, json!({"moved": moved, "into_name": name}))
+}
+
+/// A session record from `--where`; fields that aren't strings count as missing.
+fn session_record(obj: &JsonObject) -> Session {
+    let text = |key: &str| obj.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+    Session {
+        id: text("id"),
+        label: text("label"),
+        unknown_fields: JsonObject::new(),
+    }
+}
+
+fn edit(args: &EditArgs, store: &Store, io: &mut Io) -> Result<u8> {
+    if store.edit_annotation(&args.session, &args.id, &args.comment)? {
+        return Ok(0);
+    }
+    writeln!(io.err, "rex-annotate: no pending annotation {}", args.id)?;
+    Ok(1)
+}
+
+#[cfg(test)]
+mod tests;

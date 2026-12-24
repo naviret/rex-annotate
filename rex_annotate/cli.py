@@ -189,7 +189,7 @@ def _list(args, store: Store) -> int:
         print(f"{names.session_name(d['session'])}  {d['session']['id']}")
         if args.history:
             for e in items:
-                how = "sent" if e.get("sent") else "not sent"
+                how = "pasted + Enter" if e.get("sent") else "pasted only"
                 print(f"  {e['id']}  Pasted {app.when(e['pasted_at'])} → {e.get('into_name') or e['into']} ({how})")
                 for a in e["annotations"]:
                     print(f"      {a['id']}  {_first(a)}")

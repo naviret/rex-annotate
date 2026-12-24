@@ -111,7 +111,7 @@ def _history_children(root: Node, doc: dict, needle: str) -> None:
         if not anns:
             continue
         target = entry.get("into_name") or names.short_id(entry.get("into"))
-        how = "sent" if entry.get("sent") else "not sent"
+        how = "pasted + Enter" if entry.get("sent") else "pasted only"
         label = f"Pasted {app.when(entry.get('pasted_at', ''))} → {target} ({how})"
         pnode = Node("paste", (sid, "p", entry["id"]), label, doc, 1, entry=entry)
         for ann in anns:

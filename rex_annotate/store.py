@@ -29,8 +29,30 @@ def default_data_dir(env=None) -> str:
     return os.path.join(base, "rex-annotate")
 
 
+def utc_iso(t: _dt.datetime) -> str:
+    """`t` in UTC to the second, e.g. 2026-12-23T05:43:42Z, the form every timestamp is stored in."""
+    return t.astimezone(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def now_iso() -> str:
-    return _dt.datetime.now(_dt.timezone.utc).astimezone().isoformat(timespec="seconds")
+    return utc_iso(_dt.datetime.now(_dt.timezone.utc))
+
+
+def from_iso(text: str) -> _dt.datetime:
+    """datetime.fromisoformat that also takes a trailing Z, which Python before 3.11 rejects."""
+    if text[-1:] in ("Z", "z"):
+        text = text[:-1] + "+00:00"
+    return _dt.datetime.fromisoformat(text)
+
+
+def time_key(text) -> tuple:
+    """Sort key for a stored timestamp: by moment, so local times with an offset (older files)
+    and UTC ones order together. Text without an offset or that isn't a time sorts first."""
+    try:
+        t = from_iso(text)
+    except (TypeError, ValueError):
+        return (0, 0.0)
+    return (1, t.timestamp()) if t.tzinfo else (0, 0.0)
 
 
 def file_stem(session_id: str) -> str:
@@ -252,5 +274,5 @@ class Store:
                     entry["annotations"] = [a for a in entry["annotations"] if a["id"] not in ids]
             doc["history"] = [e for e in doc["history"] if e["annotations"]]
             doc["pending"].extend(back)
-            doc["pending"].sort(key=lambda a: a.get("captured_at", ""))
+            doc["pending"].sort(key=lambda a: time_key(a.get("captured_at", "")))
             return len(back)

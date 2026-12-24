@@ -10,9 +10,9 @@ def doc():
             OTHER_BLOCK: {"label": "claude", "cwd": "/srv", "window": {"label": "review", "index": 2}},
         },
         "pending": [
-            {"id": "a1", "block": BLOCK, "captured_at": "2026-12-19T10:00:00+00:00", "selection": "make test\nFAILED\n", "comment": "why?"},
-            {"id": "a2", "block": OTHER_BLOCK, "captured_at": "2026-12-19T10:01:00+00:00", "selection": "x", "comment": "a\n\nb"},
-            {"id": "a3", "block": BLOCK, "captured_at": "2026-12-19T10:02:00+00:00", "selection": "", "comment": "only a note"},
+            {"id": "a1", "block": BLOCK, "captured_at": "2026-12-19T10:00:00Z", "selection": "make test\nFAILED\n", "comment": "why?"},
+            {"id": "a2", "block": OTHER_BLOCK, "captured_at": "2026-12-19T10:01:00Z", "selection": "x", "comment": "a\n\nb"},
+            {"id": "a3", "block": BLOCK, "captured_at": "2026-12-19T10:02:00Z", "selection": "", "comment": "only a note"},
         ],
     }
 

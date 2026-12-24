@@ -15,7 +15,7 @@
         "label": "api",
         "index": 2
       },
-      "seen_at": "2026-12-20T09:00:16+01:00",
+      "seen_at": "2026-12-20T08:00:16Z",
       "pid": 4242
     },
     "block:01a25b89-ba6c-7789-a541-dce7b258f87c": {
@@ -27,7 +27,7 @@
         "label": "Window 1",
         "index": 1
       },
-      "seen_at": "2026-12-20T09:00:07+01:00"
+      "seen_at": "2026-12-20T08:00:07Z"
     },
     "block:01a25b89-ba6c-7789-a541-dce7b258aaaa": {
       "id": "block:01a25b89-ba6c-7789-a541-dce7b258aaaa",
@@ -37,35 +37,35 @@
         "label": "logs",
         "index": 3
       },
-      "seen_at": "2026-12-20T09:00:11+01:00"
+      "seen_at": "2026-12-20T08:00:11Z"
     }
   },
   "pending": [
     {
       "id": "a1",
       "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-      "captured_at": "2026-12-20T09:00:01+01:00",
+      "captured_at": "2026-12-20T08:00:01Z",
       "selection": "$ make test\n\tFAIL \u001b[31mtest_paste\u001b[0m ✗\nbell\u0007 del   ok 🎉 café",
       "comment": "why does \"make\" print \\ here?"
     },
     {
       "id": "a3",
       "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-      "captured_at": "2026-12-20T09:00:05+01:00",
+      "captured_at": "2026-12-20T08:00:05Z",
       "selection": "pasted one",
       "comment": "sent already"
     },
     {
       "id": "a5",
       "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-      "captured_at": "2026-12-20T09:00:10+01:00",
+      "captured_at": "2026-12-20T08:00:10Z",
       "selection": "merges into the block info",
       "comment": ""
     },
     {
       "id": "a9",
       "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-      "captured_at": "2026-12-20T09:00:17+01:00",
+      "captured_at": "2026-12-20T08:00:17Z",
       "selection": "after the clear",
       "comment": ""
     }
@@ -73,7 +73,7 @@
   "history": [
     {
       "id": "p8",
-      "pasted_at": "2026-12-20T09:00:15+01:00",
+      "pasted_at": "2026-12-20T08:00:15Z",
       "into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
       "into_name": "",
       "sent": false,
@@ -81,7 +81,7 @@
         {
           "id": "a7",
           "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-          "captured_at": "2026-12-20T09:00:14+01:00",
+          "captured_at": "2026-12-20T08:00:14Z",
           "selection": "third",
           "comment": "goes and comes back"
         }

@@ -422,13 +422,34 @@ fn add_needs_block_id() {
 }
 
 #[test]
-fn now_iso_format() {
+fn now_iso_is_utc_to_the_second() {
     let t = now_iso();
-    // 2026-12-20T09:00:00+01:00
-    assert_eq!(t.len(), 25, "{t}");
+    // 2026-12-23T05:43:42Z
+    assert_eq!(t.len(), 20, "{t}");
     assert_eq!(&t[10..11], "T");
-    assert!(matches!(&t[19..20], "+" | "-"), "{t}");
-    assert_eq!(&t[22..23], ":");
+    assert!(t.ends_with('Z'), "{t}");
+    assert_eq!(
+        utc_iso("2026-12-23T06:43:42.9+01:00".parse().unwrap()),
+        "2026-12-23T05:43:42Z"
+    );
+}
+
+#[test]
+fn restore_orders_pending_by_moment() {
+    let (_tmp, s) = store();
+    let note = |id: &str, at: &str| json!({"id": id, "block": BLOCK, "captured_at": at});
+    let doc = json!({
+        "version": 1,
+        "session": {"id": SESSION, "label": ""},
+        "pending": [note("a1", "2026-12-20T08:30:00Z")],
+        // 09:00+01:00 is 08:00 UTC: earlier than a1, though its text sorts after.
+        "history": [{"id": "p4", "annotations": [note("a2", "2026-12-20T09:00:00+01:00"), note("a3", "soon")]}],
+        "next_id": 5,
+    });
+    fs::create_dir_all(s.dir()).unwrap();
+    fs::write(s.session_file_path(SESSION), doc.to_string()).unwrap();
+    assert_eq!(s.restore_from_history(SESSION, &[], Some("p4")).unwrap(), 2);
+    assert_eq!(ids(&s.load(SESSION).unwrap().pending), ["a3", "a2", "a1"]);
 }
 
 #[test]
@@ -498,8 +519,8 @@ fn scenario_matches_the_fixture_byte_for_byte() {
     let session = scenario["session"].as_str().unwrap();
     let tick = AtomicUsize::new(0);
     let (_tmp, s) = store();
-    let s = Store::new(s.dir())
-        .with_clock(move || format!("2026-12-20T09:00:{:02}+01:00", tick.fetch_add(1, Ordering::SeqCst)));
+    let s =
+        Store::new(s.dir()).with_clock(move || format!("2026-12-20T08:00:{:02}Z", tick.fetch_add(1, Ordering::SeqCst)));
     let results: Vec<Value> = scenario["ops"]
         .as_array()
         .unwrap()

@@ -10,6 +10,7 @@ use std::io::{self, Read, Write};
 use clap::{ArgGroup, Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use serde_json::{Value, json};
 
+use crate::annotate;
 use crate::markdown;
 use crate::names;
 use crate::paste::{self, PasteError};
@@ -319,7 +320,7 @@ fn usage_error(e: &clap::Error, io: &mut Io) -> u8 {
 
 fn run_command(cmd: &Cmd, store: &Store, env: Env, trace: &Trace, io: &mut Io) -> Result<u8> {
     match cmd {
-        Cmd::Annotate(_) => not_ported("annotate", io),
+        Cmd::Annotate(args) => annotate(args, store, env, trace),
         Cmd::Manager(_) => not_ported("manager", io),
         Cmd::Paste(args) => paste(args, store, &open_rex(env, trace), trace, io),
         Cmd::Add(args) => add(args, store, env, trace, io),
@@ -366,6 +367,20 @@ fn not_ported(name: &str, io: &mut Io) -> Result<u8> {
         "rex-annotate: {name} is not ported to Rust yet; use bin/rex-annotate"
     )?;
     Ok(2)
+}
+
+fn annotate(args: &AnnotateArgs, store: &Store, env: Env, trace: &Trace) -> Result<u8> {
+    let (session_id, block_id) = (&args.block.session, &args.block.id);
+    let find_records = || match args.context.as_ref().filter(|given| !given.is_empty()) {
+        Some(given) => {
+            let (mut session, block) = given_records(given, block_id);
+            session.id = session_id.clone();
+            (session, block)
+        }
+        None => open_rex(env, trace).context(session_id, block_id),
+    };
+    annotate::run(store, trace, find_records)?;
+    Ok(0)
 }
 
 fn paste(args: &PasteArgs, store: &Store, rex: &Rex, trace: &Trace, io: &mut Io) -> Result<u8> {
@@ -517,17 +532,7 @@ fn render(args: &RenderArgs, store: &Store, io: &mut Io) -> Result<u8> {
 
 fn move_to_history(args: &MoveArgs, store: &Store, trace: &Trace, io: &mut Io) -> Result<u8> {
     let given = args.context.as_ref();
-    let session = given
-        .and_then(|c| c.get("session"))
-        .and_then(Value::as_object)
-        .map(session_record)
-        .unwrap_or_default();
-    let mut block = given
-        .and_then(|c| c.get("block"))
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    block.insert("id".to_string(), Value::from(args.block.id.as_str()));
+    let (session, block) = given_records(given.unwrap_or(&JsonObject::new()), &args.block.id);
     let name = names::location(&session, Some(&block), &args.block.id);
     let ids: Vec<&str> = args.ids.iter().map(String::as_str).collect();
     let into_block = given.map(|_| &block);
@@ -539,14 +544,18 @@ fn move_to_history(args: &MoveArgs, store: &Store, trace: &Trace, io: &mut Io) -
     print_line(io, json!({"moved": moved, "into_name": name}))
 }
 
-/// A session record from `--context`; fields that aren't strings count as missing.
-fn session_record(obj: &JsonObject) -> Session {
-    let text = |key: &str| obj.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
-    Session {
-        id: text("id"),
-        label: text("label"),
+/// The session and block records in `--context`, with `block_id` as the block's ID. Session
+/// fields that aren't strings count as missing.
+fn given_records(given: &JsonObject, block_id: &str) -> (Session, JsonObject) {
+    let record = |key: &str| given.get(key).and_then(Value::as_object);
+    let session = Session {
+        id: names::text(record("session"), "id").to_string(),
+        label: names::text(record("session"), "label").to_string(),
         unknown_fields: JsonObject::new(),
-    }
+    };
+    let mut block = record("block").cloned().unwrap_or_default();
+    block.insert("id".to_string(), Value::from(block_id));
+    (session, block)
 }
 
 fn edit(args: &EditArgs, store: &Store, io: &mut Io) -> Result<u8> {

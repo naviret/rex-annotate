@@ -18,7 +18,7 @@ ISO_FIELD = re.compile(r'("(?:seen_at|captured_at|edited_at|pasted_at)": ")([^"]
 SHORT_TIME = re.compile(r"^(  p\d+  Pasted )(yesterday )?(\d\d:\d\d)(?= → )", re.M)
 
 
-def where(cwd):
+def context(cwd):
     return json.dumps({
         "session": {"id": SESSION, "label": "gentle-marsh"},
         "block": {"label": "shell", "title": "vim ✓.py", "cwd": cwd,
@@ -45,11 +45,11 @@ def steps(home):
         (["render", *s], "", "text"),
         (["render", *s, "--json"], "", "json"),
         (["move-to-history", *s, "--block", OTHER_BLOCK, "--ids", "a2", "--sent"], "", "json"),
-        (["move-to-history", *s, "--block", BLOCK, "--ids", "a1,zz,,a3", "--where", where(home + "/proj")], "", "json"),
+        (["move-to-history", *s, "--block", BLOCK, "--ids", "a1", "zz", "a3", "--context", context(home + "/proj")], "", "json"),
         (["move-to-history", *s, "--block", OTHER_BLOCK, "--ids", "a4"], "", "json"),
         (["move-to-history", *s, "--block", BLOCK, "--ids", "nope"], "", "json"),
-        (["move-to-history", *s, "--block", BLOCK, "--ids", "a1", "--where", "[1]"], "", "code"),
-        (["move-to-history", *s, "--block", BLOCK, "--ids", "a1", "--where", "{nope"], "", "code"),
+        (["move-to-history", *s, "--block", BLOCK, "--ids", "a1", "--context", "[1]"], "", "code"),
+        (["move-to-history", *s, "--block", BLOCK, "--ids", "a1", "--context", "{nope"], "", "code"),
         (["list", "--history"], "", "text"),
         (["list", "--history", "--json"], "", "text"),
         (["render", *s, "--json"], "", "json"),

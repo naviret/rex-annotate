@@ -26,9 +26,8 @@ def _parser() -> argparse.ArgumentParser:
         return sp
 
     sp = cmd("annotate", "open the annotate window for a block", block=True)
-    sp.add_argument("--where", type=_where, help="the session and block records as JSON, from the Lua module; "
-                    "without it the window asks Rex")
-    sp.add_argument("--delay", type=float, default=0.0, help="seconds to wait before reading the clipboard")
+    sp.add_argument("--context", type=_context, metavar="JSON", help="the session's and block's names and directory "
+                    "as JSON, if already looked up; without it the window asks Rex")
     cmd("manager", "open the annotation manager", block=True)
 
     sp = cmd("paste", "paste this session's pending annotations into a block and move them to history", block=True)
@@ -47,9 +46,10 @@ def _parser() -> argparse.ArgumentParser:
     sp.add_argument("--json", action="store_true", help='print {"text": ..., "ids": [...]} instead')
 
     sp = cmd("move-to-history", "move annotations to history after something else pasted them into a block", block=True)
-    sp.add_argument("--ids", required=True, help="comma-separated annotation IDs")
+    sp.add_argument("--ids", required=True, nargs="+", help="annotation IDs")
     sp.add_argument("--sent", action="store_true", help="Enter was pressed after the paste")
-    sp.add_argument("--where", type=_where, help="the session and target block records as JSON")
+    sp.add_argument("--context", type=_context, metavar="JSON", help="the session's and block's names and directory "
+                    "as JSON; without it the history shows a short block ID")
 
     sp = cmd("edit", "replace a pending annotation's comment")
     sp.add_argument("id")
@@ -72,7 +72,7 @@ def _parser() -> argparse.ArgumentParser:
     return p
 
 
-def _where(value: str) -> dict:
+def _context(value: str) -> dict:
     try:
         obj = json.loads(value)
     except ValueError as e:
@@ -113,7 +113,7 @@ def _run(args, store: Store) -> int:
         return 0
     if c == "annotate":
         from . import tui
-        tui.run_annotate(store, Rex(), args.session, args.block, args.where, args.delay)
+        tui.run_annotate(store, Rex(), args.session, args.block, args.context)
         return 0
     if c == "manager":
         from . import tui
@@ -148,12 +148,11 @@ def _run(args, store: Store) -> int:
             print(text)
         return 0
     if c == "move-to-history":
-        where = args.where or {}
-        session, block = where.get("session"), dict(where.get("block") or {}, id=args.block)
+        context = args.context or {}
+        session, block = context.get("session"), dict(context.get("block") or {}, id=args.block)
         name = names.location(session, block, args.block)
-        ids = [i for i in args.ids.split(",") if i]
-        entry = store.move_to_history(args.session, ids, into=args.block, sent=args.sent, into_name=name,
-                                      into_block=block if args.where else None)
+        entry = store.move_to_history(args.session, args.ids, into=args.block, sent=args.sent, into_name=name,
+                                      into_block=block if args.context else None)
         trace.mark("moved to history", count=len(entry["annotations"]) if entry else 0)
         print(json.dumps({"moved": len(entry["annotations"]) if entry else 0, "into_name": name}, ensure_ascii=False))
         return 0

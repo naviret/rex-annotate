@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import curses
 import os
-import time
 
 from . import app, clipboard, markdown, names, trace, tree
 from .editor import TextBuffer
@@ -169,10 +168,10 @@ def _draw_editor(s: Screen, buf: TextBuffer, top: int, height: int, prefix: str 
 # Annotate window
 
 class Annotate:
-    def __init__(self, store, rex, session_id: str, block_id: str, where: dict | None = None, delay: float = 0.0):
+    def __init__(self, store, rex, session_id: str, block_id: str, context: dict | None = None):
         self.store, self.rex = store, rex
         self.session_id, self.block_id = session_id, block_id
-        self.where, self.delay = where, delay
+        self.context = context
         self.session, self.block = {"id": session_id}, {"id": block_id}
         self.selection, self.source, self.clip_error = "", "", ""
         self.buf = TextBuffer()
@@ -199,14 +198,11 @@ class Annotate:
         s.put(0, 1, "rex-annotate: reading the selection…")
         scr.refresh()
         trace.mark("window drawn")
-        if self.delay:
-            with trace.span("wait for copy"):
-                time.sleep(self.delay)
         self.read_clipboard()
-        if self.where:
+        if self.context:
             # The Lua module looked these up before opening the window.
-            self.session = dict(self.where.get("session") or {}, id=self.session_id)
-            self.block = dict(self.where.get("block") or {}, id=self.block_id)
+            self.session = dict(self.context.get("session") or {}, id=self.session_id)
+            self.block = dict(self.context.get("block") or {}, id=self.block_id)
         else:
             try:
                 self.session, self.block = self.rex.context(self.session_id, self.block_id)
@@ -670,9 +666,9 @@ class Manager:
         return None
 
 
-def run_annotate(store, rex, session_id: str, block_id: str, where: dict | None = None, delay: float = 0.0):
+def run_annotate(store, rex, session_id: str, block_id: str, context: dict | None = None):
     os.environ.setdefault("ESCDELAY", "25")
-    return curses.wrapper(Annotate(store, rex, session_id, block_id, where, delay).run)
+    return curses.wrapper(Annotate(store, rex, session_id, block_id, context).run)
 
 
 def run_manager(store, rex, session_id: str, block_id: str):

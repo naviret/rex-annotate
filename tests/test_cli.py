@@ -93,7 +93,7 @@ def test_edit_delete_clear_restore_from_history(run, data_dir, fake_rex):
     assert run(data_dir, "edit", "--session", SESSION, "a1", "--comment", "new").returncode == 0
     assert run(data_dir, "edit", "--session", SESSION, "zz", "--comment", "x").returncode == 1
     assert run(data_dir, "delete", "--session", SESSION, "a2").stdout.strip() == "1"
-    run(data_dir, "move-to-history", "--session", SESSION, "--block", BLOCK, "--ids", "a1,a3")
+    run(data_dir, "move-to-history", "--session", SESSION, "--block", BLOCK, "--ids", "a1", "a3")
     entry = json.loads(run(data_dir, "list", "--history", "--json").stdout)[0]["history"][0]
     assert run(data_dir, "restore-from-history", "--session", SESSION, "--paste", entry["id"]).stdout.strip() == "2"
     assert run(data_dir, "clear", "--session", SESSION, "--block", OTHER_BLOCK).stdout.strip() == "0"
@@ -123,10 +123,10 @@ def test_render_json_and_move_to_history(run, data_dir, fake_rex):
     r = run(data_dir, "render", "--session", SESSION, "--json")
     out = json.loads(r.stdout)
     assert out["ids"] == ["a1", "a2"] and "## Annotations on terminal selections" in out["text"]
-    where = json.dumps({"session": {"id": SESSION, "label": "gentle-marsh"},
-                        "block": {"label": "shell", "window": {"id": WINDOW, "label": "api", "index": 2}}})
+    context = json.dumps({"session": {"id": SESSION, "label": "gentle-marsh"},
+                          "block": {"label": "shell", "window": {"id": WINDOW, "label": "api", "index": 2}}})
     r = run(data_dir, "move-to-history", "--session", SESSION, "--block", OTHER_BLOCK, "--ids", "a1", "--sent",
-            "--where", where)
+            "--context", context)
     done = json.loads(r.stdout)
     assert done["moved"] == 1 and "gentle-marsh" in done["into_name"]
     r = run(data_dir, "render", "--session", SESSION, "--json")
@@ -139,8 +139,8 @@ def test_render_json_and_move_to_history(run, data_dir, fake_rex):
 def test_list_history_says_whether_enter_was_pressed(run, data_dir, fake_rex):
     for sel in ("one", "two"):
         run(data_dir, "add", "--session", SESSION, "--block", BLOCK, "--selection", sel)
-    where = json.dumps({"session": {"id": SESSION, "label": "gentle-marsh"}, "block": {"label": "shell"}})
-    move = ("move-to-history", "--session", SESSION, "--block", OTHER_BLOCK, "--where", where)
+    context = json.dumps({"session": {"id": SESSION, "label": "gentle-marsh"}, "block": {"label": "shell"}})
+    move = ("move-to-history", "--session", SESSION, "--block", OTHER_BLOCK, "--context", context)
     pastes = [json.loads(run(data_dir, *move, "--ids", "a1", "--sent").stdout),
               json.loads(run(data_dir, *move, "--ids", "a2").stdout)]
     lines = [ln for ln in run(data_dir, "list", "--history").stdout.splitlines() if "  Pasted " in ln]
@@ -154,6 +154,6 @@ def test_render_json_when_nothing_is_pending(run, data_dir, fake_rex):
     assert json.loads(r.stdout) == {"text": "", "ids": []}
 
 
-def test_move_to_history_rejects_bad_where(run, data_dir, fake_rex):
-    r = run(data_dir, "move-to-history", "--session", SESSION, "--block", BLOCK, "--ids", "a1", "--where", "[1]")
+def test_move_to_history_rejects_bad_context(run, data_dir, fake_rex):
+    r = run(data_dir, "move-to-history", "--session", SESSION, "--block", BLOCK, "--ids", "a1", "--context", "[1]")
     assert r.returncode != 0 and "JSON object" in r.stderr

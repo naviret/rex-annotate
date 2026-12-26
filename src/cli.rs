@@ -82,12 +82,9 @@ struct BlockRef {
 struct AnnotateArgs {
     #[command(flatten)]
     block: BlockRef,
-    /// the session and block records as JSON, from the Lua module; without it the window asks Rex
-    #[arg(long = "where", value_name = "WHERE", value_parser = parse_records)]
-    records: Option<JsonObject>,
-    /// seconds to wait before reading the clipboard
-    #[arg(long, default_value_t = 0.0)]
-    delay: f64,
+    /// the session's and block's names and directory as JSON, if already looked up; without it the window asks Rex
+    #[arg(long, value_name = "JSON", value_parser = parse_context)]
+    context: Option<JsonObject>,
 }
 
 #[derive(Args, Debug)]
@@ -136,15 +133,15 @@ struct RenderArgs {
 struct MoveArgs {
     #[command(flatten)]
     block: BlockRef,
-    /// comma-separated annotation IDs
-    #[arg(long)]
-    ids: String,
+    /// annotation IDs
+    #[arg(long, required = true, num_args = 1..)]
+    ids: Vec<String>,
     /// Enter was pressed after the paste
     #[arg(long)]
     sent: bool,
-    /// the session and target block records as JSON
-    #[arg(long = "where", value_name = "WHERE", value_parser = parse_records)]
-    records: Option<JsonObject>,
+    /// the session's and block's names and directory as JSON; without it the history shows a short block ID
+    #[arg(long, value_name = "JSON", value_parser = parse_context)]
+    context: Option<JsonObject>,
 }
 
 #[derive(Args, Debug)]
@@ -193,8 +190,8 @@ struct RestoreArgs {
     ids: Option<Vec<String>>,
 }
 
-/// `--where`: a JSON object.
-fn parse_records(value: &str) -> std::result::Result<JsonObject, String> {
+/// `--context`: a JSON object.
+fn parse_context(value: &str) -> std::result::Result<JsonObject, String> {
     match serde_json::from_str(value) {
         Ok(Value::Object(obj)) => Ok(obj),
         Ok(_) => Err("must be a JSON object".to_string()),
@@ -519,20 +516,20 @@ fn render(args: &RenderArgs, store: &Store, io: &mut Io) -> Result<u8> {
 }
 
 fn move_to_history(args: &MoveArgs, store: &Store, trace: &Trace, io: &mut Io) -> Result<u8> {
-    let given = args.records.as_ref();
+    let given = args.context.as_ref();
     let session = given
-        .and_then(|w| w.get("session"))
+        .and_then(|c| c.get("session"))
         .and_then(Value::as_object)
         .map(session_record)
         .unwrap_or_default();
     let mut block = given
-        .and_then(|w| w.get("block"))
+        .and_then(|c| c.get("block"))
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
     block.insert("id".to_string(), Value::from(args.block.id.as_str()));
     let name = names::location(&session, Some(&block), &args.block.id);
-    let ids: Vec<&str> = args.ids.split(',').filter(|i| !i.is_empty()).collect();
+    let ids: Vec<&str> = args.ids.iter().map(String::as_str).collect();
     let into_block = given.map(|_| &block);
     let entry = trace.span("store", || {
         store.move_to_history(&args.block.session, &ids, &args.block.id, args.sent, &name, into_block)
@@ -542,7 +539,7 @@ fn move_to_history(args: &MoveArgs, store: &Store, trace: &Trace, io: &mut Io) -
     print_line(io, json!({"moved": moved, "into_name": name}))
 }
 
-/// A session record from `--where`; fields that aren't strings count as missing.
+/// A session record from `--context`; fields that aren't strings count as missing.
 fn session_record(obj: &JsonObject) -> Session {
     let text = |key: &str| obj.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
     Session {

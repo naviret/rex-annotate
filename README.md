@@ -141,7 +141,7 @@ rex-annotate add --session S --block B [--comment C] [--selection TEXT]   # sele
 rex-annotate list [--session S] [--history] [--json]
 rex-annotate render --session S [--json]         # the pending Markdown; --json adds the annotation IDs
 rex-annotate paste --session S --block B [--send]  # paste through the rex CLI and move to history
-rex-annotate move-to-history --session S --block B --ids ID,... [--sent] [--where JSON]
+rex-annotate move-to-history --session S --block B --ids ID... [--sent] [--context JSON]
 rex-annotate edit --session S ID --comment C
 rex-annotate delete --session S ID...
 rex-annotate clear --session S [--window W] [--block B]
@@ -151,7 +151,7 @@ rex-annotate path --session S                    # the session's store file
 rex-annotate rex-path                            # the rex CLI it uses
 ```
 
-The keys don't wait on the `rex` CLI: the Lua module makes the Rex calls itself. ⌘A asks the app to copy the selection and waits for it, looks up the names and directory, and passes them to the window with `--where`. ⌘S and ⇧⌘S get the Markdown from `render --json`, paste it, then record the paste with `move-to-history`.
+The keys don't wait on the `rex` CLI: the Lua module makes the Rex calls itself. ⌘A asks the app to copy the selection and waits for it, looks up the names and directory, and passes them to the window with `--context`. ⌘S and ⇧⌘S get the Markdown from `render --json`, paste it, then record the paste with `move-to-history`.
 
 The manager, and commands you run yourself, talk to Rex with the `rex` CLI, found from `$REX_ANNOTATE_REX`, then `$REX_BIN_DIR` and `PATH` (Rex sets both in its terminals), then on macOS the server the app runs (`~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/…/rex`) and the copy inside the app. The lookup only accepts a file named exactly `rex`, because the case-insensitive filesystem would otherwise match the app's own `Rex` binary.
 

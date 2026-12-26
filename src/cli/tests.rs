@@ -57,13 +57,13 @@ fn first_lines_cut_at_60_characters() {
 
 #[test]
 fn where_must_be_a_json_object() {
-    assert_eq!(parse_records(r#"{"a": 1}"#).unwrap()["a"], 1);
-    assert_eq!(parse_records("[1]").unwrap_err(), "must be a JSON object");
-    assert!(parse_records("{").unwrap_err().starts_with("not JSON: "));
+    assert_eq!(parse_context(r#"{"a": 1}"#).unwrap()["a"], 1);
+    assert_eq!(parse_context("[1]").unwrap_err(), "must be a JSON object");
+    assert!(parse_context("{").unwrap_err().starts_with("not JSON: "));
 }
 
 #[test]
-fn bad_where_is_a_usage_error() {
+fn bad_context_is_a_usage_error() {
     let dir = tempfile::tempdir().unwrap();
     let r = cli(
         dir.path(),
@@ -75,7 +75,7 @@ fn bad_where_is_a_usage_error() {
             B,
             "--ids",
             "a1",
-            "--where",
+            "--context",
             "[1]",
         ],
         "",
@@ -124,7 +124,7 @@ fn render_json_and_move_to_history() {
     assert_eq!(out["ids"], json!(["a1"]));
     let r = cli(
         dir.path(),
-        &["move-to-history", "--session", S, "--block", B, "--ids", "a1,,zz"],
+        &["move-to-history", "--session", S, "--block", B, "--ids", "a1", "zz"],
         "",
     );
     assert_eq!(r.out, "{\"moved\":1,\"into_name\":\"? / window ? / 190cc8\"}\n");

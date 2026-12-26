@@ -179,7 +179,7 @@ local function open(ctx, kind)
   if kind == "annotate" then
     copy_selection(ctx)
     details(ctx, block)
-    extra = { "--where", rex.json.encode({ session = session, block = block }) }
+    extra = { "--context", rex.json.encode({ session = session, block = block }) }
   end
   local res, err = rex.session.new_layer({
     session_id = ctx.session_id,
@@ -234,7 +234,10 @@ local function paste(ctx, send)
   end
   -- Only now, with the text in the block, do the annotations move to history.
   details(ctx, block)
-  local extra = { "--ids", table.concat(pending.ids, ","), "--where", rex.json.encode({ session = session, block = block }) }
+  local extra = { "--context", rex.json.encode({ session = session, block = block }), "--ids" }
+  for _, id in ipairs(pending.ids) do
+    extra[#extra + 1] = id
+  end
   if send then
     extra[#extra + 1] = "--sent"
   end

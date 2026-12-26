@@ -222,26 +222,28 @@ local function paste(ctx, send)
   if not ok then
     error("rex-annotate: could not paste: " .. tostring(err))
   end
+  local sent, enter_err = false, nil
   if send then
-    ok, err = rex.call("block.event", {
+    sent, enter_err = rex.call("block.event", {
       session_id = ctx.session_id,
       block_id = ctx.block_id,
       event = { type = "key", payload = { key = "enter" } },
     })
-    if not ok then
-      error("rex-annotate: pasted, but could not press Enter: " .. tostring(err))
-    end
   end
-  -- Only now, with the text in the block, do the annotations move to history.
+  -- The text is in the block, so the annotations move to history even if Enter
+  -- failed; otherwise the next paste would repeat them.
   details(ctx, block)
   local extra = { "--context", rex.json.encode({ session = session, block = block }), "--ids" }
   for _, id in ipairs(pending.ids) do
     extra[#extra + 1] = id
   end
-  if send then
+  if sent then
     extra[#extra + 1] = "--sent"
   end
   local done = rex.json.decode(run(ctx, "move-to-history", extra))
+  if send and not sent then
+    error("rex-annotate: pasted, but could not press Enter: " .. tostring(enter_err))
+  end
   return { message = string.format("Pasted %d into %s%s.", done.moved or 0, done.into_name or ctx.block_id,
     send and " and sent" or "") }
 end

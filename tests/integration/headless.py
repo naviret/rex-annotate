@@ -36,6 +36,20 @@ MANAGER_LABEL = "rex-annotate manager"
 HEADING = "## Annotations on terminal selections"
 # What `rex do` prints when an action queued a client action and no client exists.
 NO_CLIENT = "client action was not delivered"
+# The comment of an annotation whose paste works, but where pressing Enter afterwards fails.
+ENTER_FAILS = "enter fails"
+ENTER_FAILS_CONFIG = f"""
+local call, pasted = rex.call, ""
+rex.call = function(method, args, ...)
+  local event = method == "block.event" and args.event or {{}}
+  if event.type == "paste" then
+    pasted = event.payload.text
+  elseif event.type == "key" and pasted:find("{ENTER_FAILS}", 1, true) then
+    return nil, "refused by the test"
+  end
+  return call(method, args, ...)
+end
+"""
 
 
 class Fail(Exception):
@@ -203,6 +217,7 @@ class Harness:
         os.makedirs(os.path.dirname(self.config))
         os.symlink(os.path.join(ROOT, "lua", "rex-annotate"), os.path.join(os.path.dirname(self.config), "rex-annotate"))
         with open(self.config, "w", encoding="utf-8") as f:
+            f.write(ENTER_FAILS_CONFIG)
             f.write(f'require("rex-annotate").setup{{ data_dir = {json.dumps(self.data)} }}\n')
         _, out, _ = self.run("config", "check", self.config)
         for want in ("bindings: 4", "actions: 4"):
@@ -281,13 +296,16 @@ class Harness:
         self.send_key(self.block, "ctrl+c")
         return f"{result.get('message', '')!s}; moved to history"
 
-    def send_enter(self) -> str:
-        # A second annotation through the CLI, then paste-and-send into cat.
+    def add(self, comment: str) -> None:
         r = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "rex-annotate"), "--data-dir", self.data,
-                            "add", "--session", self.session, "--block", self.block, "--comment", "send me",
+                            "add", "--session", self.session, "--block", self.block, "--comment", comment,
                             "--selection", "picked text"], env=self.env, capture_output=True, timeout=20)
         if r.returncode != 0:
             raise Fail(f"rex-annotate add: {r.stderr.decode().strip()}")
+
+    def send_enter(self) -> str:
+        # A second annotation through the CLI, then paste-and-send into cat.
+        self.add("send me")
         out = os.path.join(self.tmp, "sent.txt")
         self.send(self.block, f"cat > {out}")
         self.send_key(self.block, "enter")
@@ -314,6 +332,18 @@ class Harness:
         if not doc["history"][-1]["sent"]:
             raise Fail("the paste was not recorded as sent")
         return f"{result.get('message', '')!s}; cat got {len(got)} bytes ending in a newline"
+
+    def enter_fails(self) -> str:
+        self.add(ENTER_FAILS)
+        code, _, err = self.do("rex_annotate_send")
+        if code == 0 or "could not press Enter" not in err:
+            raise Fail(f"rex do rex_annotate_send did not report the failed Enter: exit {code}: {err}")
+        self.wait_screen(self.block, "> " + ENTER_FAILS)
+        doc = self.wait_store(0, 3)
+        if doc["history"][-1]["sent"]:
+            raise Fail("the paste was recorded as sent")
+        self.send_key(self.block, "ctrl+c")
+        return "reported; the annotation still moved to history, as pasted only"
 
     def manager(self) -> str:
         code, result, err = self.do("rex_annotate_manager")
@@ -376,6 +406,7 @@ class Harness:
             self.step("type a comment and save (Ctrl+S)", self.save)
             self.step("paste action", self.paste)
             self.step("send action (paste and Enter)", self.send_enter)
+            self.step("send action when Enter fails", self.enter_fails)
             self.step("manager action", self.manager)
             self.step("manager copy (c)", self.manager_copy)
         except Fail as e:

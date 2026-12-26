@@ -15,3 +15,4 @@ serde = { version = "1.0.230", features = ["derive"] }
 # preserve_order keeps keys in file order, so a file read and written back is unchanged.
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 tempfile = "3.27.0"
+wait-timeout = "0.2.1"

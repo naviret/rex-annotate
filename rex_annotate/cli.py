@@ -37,7 +37,6 @@ def _parser() -> argparse.ArgumentParser:
     sp = cmd("add", "add an annotation (selection from --selection or stdin)", block=True)
     sp.add_argument("--comment", default="")
     sp.add_argument("--selection", help="selected text; read from stdin when left out")
-    sp.add_argument("--no-rex", action="store_true", help="do not ask Rex for names and cwd")
 
     sp = cmd("list", "list annotations", session=False)
     sp.add_argument("--session", help="only this session")
@@ -130,11 +129,10 @@ def _run(args, store: Store) -> int:
     if c == "add":
         selection = args.selection if args.selection is not None else sys.stdin.read()
         session, block = {"id": args.session}, {"id": args.block}
-        if not args.no_rex:
-            try:
-                session, block = Rex().context(args.session, args.block)
-            except RexError:
-                pass
+        try:
+            session, block = Rex().context(args.session, args.block)
+        except RexError:
+            pass
         ann = store.add(args.session, block, selection, args.comment, session=session)
         print(ann["id"])
         return 0

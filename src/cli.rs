@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 
 use crate::markdown;
 use crate::names;
+use crate::paste::{self, PasteError};
+use crate::rex::{self, Rex, RexError};
 use crate::store::{self, Annotation, JsonObject, Session, SessionDoc, Store, StoreError};
 use crate::time::short_time_now;
 use crate::trace::Trace;
@@ -106,9 +108,6 @@ struct AddArgs {
     /// selected text; read from stdin when left out
     #[arg(long, allow_hyphen_values = true)]
     selection: Option<String>,
-    /// do not ask Rex for names and cwd
-    #[arg(long)]
-    no_rex: bool,
 }
 
 #[derive(Args, Debug)]
@@ -207,6 +206,8 @@ fn parse_records(value: &str) -> std::result::Result<JsonObject, String> {
 #[derive(Debug)]
 enum Error {
     Store(StoreError),
+    Rex(RexError),
+    Paste(PasteError),
     Io(io::Error),
     Message(String),
 }
@@ -215,6 +216,8 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::Store(e) => e.fmt(f),
+            Error::Rex(e) => e.fmt(f),
+            Error::Paste(e) => e.fmt(f),
             Error::Io(e) => e.fmt(f),
             Error::Message(m) => f.write_str(m),
         }
@@ -227,6 +230,18 @@ impl From<StoreError> for Error {
     }
 }
 
+impl From<RexError> for Error {
+    fn from(e: RexError) -> Error {
+        Error::Rex(e)
+    }
+}
+
+impl From<PasteError> for Error {
+    fn from(e: PasteError) -> Error {
+        Error::Paste(e)
+    }
+}
+
 impl From<io::Error> for Error {
     fn from(e: io::Error) -> Error {
         Error::Io(e)
@@ -234,6 +249,9 @@ impl From<io::Error> for Error {
 }
 
 type Result<T> = std::result::Result<T, Error>;
+
+/// Looks up an environment variable.
+type Env<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 /// Where a command reads and writes.
 struct Io<'a> {
@@ -246,15 +264,18 @@ struct Io<'a> {
 pub fn main() -> u8 {
     run(
         std::env::args_os(),
+        &|k| std::env::var(k).ok(),
         &mut io::stdin().lock(),
         &mut io::stdout().lock(),
         &mut io::stderr().lock(),
     )
 }
 
-/// Run a command line (program name first) and return its exit code.
+/// Run a command line (program name first) and return its exit code. `env` says whether
+/// to trace and where the `rex` CLI is.
 pub fn run(
     args: impl IntoIterator<Item = impl Into<OsString> + Clone>,
+    env: &dyn Fn(&str) -> Option<String>,
     stdin: &mut dyn Read,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -265,8 +286,8 @@ pub fn run(
         Err(e) => return usage_error(&e, &mut io),
     };
     let store = open_store(cli.data_dir.as_deref());
-    let trace = Trace::setup(store.dir(), &command_name, |k| std::env::var(k).ok());
-    let code = run_command(&cli.cmd, &store, &trace, &mut io).unwrap_or_else(|e| {
+    let trace = Trace::setup(store.dir(), &command_name, env);
+    let code = run_command(&cli.cmd, &store, env, &trace, &mut io).unwrap_or_else(|e| {
         let _ = writeln!(io.err, "rex-annotate: {e}");
         1
     });
@@ -299,13 +320,12 @@ fn usage_error(e: &clap::Error, io: &mut Io) -> u8 {
     u8::try_from(e.exit_code()).unwrap_or(2)
 }
 
-fn run_command(cmd: &Cmd, store: &Store, trace: &Trace, io: &mut Io) -> Result<u8> {
+fn run_command(cmd: &Cmd, store: &Store, env: Env, trace: &Trace, io: &mut Io) -> Result<u8> {
     match cmd {
         Cmd::Annotate(_) => not_ported("annotate", io),
         Cmd::Manager(_) => not_ported("manager", io),
-        Cmd::Paste(_) => not_ported("paste", io),
-        Cmd::RexPath => not_ported("rex-path", io),
-        Cmd::Add(args) => add(args, store, io),
+        Cmd::Paste(args) => paste(args, store, &open_rex(env, trace), trace, io),
+        Cmd::Add(args) => add(args, store, env, trace, io),
         Cmd::List(args) => list(args, store, io),
         Cmd::Render(args) => render(args, store, io),
         Cmd::MoveToHistory(args) => move_to_history(args, store, trace, io),
@@ -327,7 +347,15 @@ fn run_command(cmd: &Cmd, store: &Store, trace: &Trace, io: &mut Io) -> Result<u
             print_line(io, n)
         }
         Cmd::Path(args) => print_line(io, store.session_file_path(&args.session).display()),
+        Cmd::RexPath => {
+            let path = rex::find_rex(env, std::env::consts::OS).ok_or(RexError::NotFound)?;
+            print_line(io, path.display())
+        }
     }
+}
+
+fn open_rex<'a>(env: Env, trace: &'a Trace) -> Rex<'a> {
+    Rex::new(rex::find_rex(env, std::env::consts::OS), trace)
 }
 
 fn print_line(io: &mut Io, line: impl fmt::Display) -> Result<u8> {
@@ -343,14 +371,34 @@ fn not_ported(name: &str, io: &mut Io) -> Result<u8> {
     Ok(2)
 }
 
-fn add(args: &AddArgs, store: &Store, io: &mut Io) -> Result<u8> {
+fn paste(args: &PasteArgs, store: &Store, rex: &Rex, trace: &Trace, io: &mut Io) -> Result<u8> {
+    let (session_id, block_id) = (&args.block.session, &args.block.id);
+    let doc = store.load(session_id)?;
+    let items = markdown::pending_items(&doc);
+    let Some(pasted) = paste::paste(store, rex, trace, &items, session_id, block_id, args.send)? else {
+        return print_line(io, "No pending annotations in this session.");
+    };
+    if let Some(e) = pasted.enter_error {
+        return Err(Error::Message(format!("pasted, but pressing Enter failed: {e}")));
+    }
+    let and_sent = if args.send { " and sent" } else { "" };
+    print_line(
+        io,
+        format!("Pasted {} into {}{and_sent}.", pasted.count, pasted.into_name),
+    )
+}
+
+fn add(args: &AddArgs, store: &Store, env: Env, trace: &Trace, io: &mut Io) -> Result<u8> {
     let selection = match &args.selection {
         Some(s) => s.clone(),
         None => read_text(io.stdin)?,
     };
-    // Rust add doesn't ask Rex for names yet; the block record has only its id.
-    let block = JsonObject::from_iter([("id".to_string(), Value::from(args.block.id.as_str()))]);
-    let ann = store.add_annotation(&args.block.session, &block, &selection, &args.comment, None)?;
+    let (session_id, block_id) = (&args.block.session, &args.block.id);
+    // When Rex can't be reached, the records have only the IDs.
+    let (session, block) = open_rex(env, trace).context(session_id, block_id);
+    let ann = trace.span("store", || {
+        store.add_annotation(session_id, &block, &selection, &args.comment, Some(&session.label))
+    })?;
     print_line(io, ann.id)
 }
 

@@ -402,19 +402,21 @@ class Manager:
         if self.tab != "pending":
             self.message = "D clears pending annotations; press Tab to go back to them."
             return
-        if node.kind == "session":
-            scope, kw = node.label, {}
-        elif node.kind == "window":
-            scope, kw = f"{node.label}", {"window_id": node.window_id} if node.window_id else {}
+        if node.kind in ("session", "window"):
+            scope = node.label
         else:
-            scope, kw = names.block_name(node.doc["blocks"].get(node.block_id), node.block_id), {"block_id": node.block_id}
-        if node.kind == "window" and not node.window_id:
-            ids = [a["id"] for _, a in node.pairs]
-            run = lambda: self.store.delete(node.session_id, ids)  # noqa: E731
-        else:
-            run = lambda: self.store.clear(node.session_id, **kw)  # noqa: E731
-        n = len(node.pairs)
-        self.ask(f"Clear {n} pending annotation{'s' if n != 1 else ''} in {scope}?", lambda: (run(), f"Cleared {n}."))
+            scope = names.block_name(node.doc["blocks"].get(node.block_id), node.block_id)
+        # Only the annotations counted in the question: a filter may hide others in the same place.
+        ids = [a["id"] for _, a in node.pairs]
+
+        def clear():
+            # One pasted since the question is in history now, which delete would remove it from too.
+            pending = {a["id"] for a in self.store.load(node.session_id)["pending"]}
+            n = self.store.delete(node.session_id, pending.intersection(ids))
+            self.marks -= {(node.session_id, i) for i in ids}
+            return n, f"Cleared {n}."
+
+        self.ask(f"Clear {len(ids)} pending annotation{'s' if len(ids) != 1 else ''} in {scope}?", clear)
 
     def restore(self, node) -> None:
         if self.tab != "history":

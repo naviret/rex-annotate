@@ -71,7 +71,7 @@ Pending annotations are shown as a tree: session → window → block → annota
 | c | Copy all pending annotations of this session |
 | C | Copy all pending annotations of this session, then move them to history |
 | d | Delete the annotation |
-| D | Clear everything pending under the cursor's session, window or block (asks first) |
+| D | Clear the pending annotations under the cursor's session, window or block, or the one under the cursor (asks first). With a filter, only the ones shown |
 | space | Mark or unmark (on a group: everything under it) |
 | p | Paste the marked annotations into the block the manager was opened from, without Enter |
 | r | Restore an annotation, or a whole paste, from history to pending |

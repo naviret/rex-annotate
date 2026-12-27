@@ -26,7 +26,7 @@ fn store() -> (TempDir, Store) {
 fn paste_docs(store: &Store, stand_in: &StandInRex, docs: &[SessionDoc]) -> Result<Option<Pasted>, PasteError> {
     let trace = Trace::setup(Path::new("/nonexistent"), "test", |_| None);
     let rex = Rex::new(Some(stand_in.exe.clone()), &trace);
-    let items: Vec<Item> = docs.iter().flat_map(markdown::pending_items).collect();
+    let items: Vec<Item> = docs.iter().flat_map(SessionDoc::pending_items).collect();
     paste(store, &rex, &trace, &items, SESSION, BLOCK, true)
 }
 
@@ -42,8 +42,8 @@ fn annotations_of_several_sessions_move_in_their_own_files() {
         let doc = store.load(id).unwrap();
         assert!(doc.pending.is_empty());
         let entry = &doc.history[0];
-        assert_eq!((entry.into.as_str(), entry.sent), (BLOCK, true));
-        assert_eq!(entry.into_name, pasted.into_name);
+        assert_eq!((entry.pasted_into.as_str(), entry.sent), (BLOCK, true));
+        assert_eq!(entry.pasted_into_name, pasted.into_name);
         assert_eq!(doc.blocks.contains_key(BLOCK), has_target_block);
     }
 }

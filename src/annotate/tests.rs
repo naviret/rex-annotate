@@ -2,6 +2,7 @@ use std::fs;
 
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::buffer::CellWidth;
 use serde_json::json;
 
 use super::*;

@@ -1,6 +1,8 @@
-//! Shortening a long text for display.
+//! Shortening long texts for display.
 
 use std::fmt;
+
+use crate::store::Annotation;
 
 /// A line of a shortened text.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,6 +40,30 @@ pub fn collapse(text: &str, max_lines: usize) -> Vec<CollapsedLine<'_>> {
     out.push(CollapsedLine::Hidden(hidden));
     out.extend_from_slice(&lines[lines.len() - last..]);
     out
+}
+
+/// The first non-blank line of the selection, quoted, and of the comment, each cut to
+/// `max_chars` characters.
+pub fn first_lines(ann: &Annotation, max_chars: usize) -> String {
+    let first = |text: &str| -> String {
+        let line = text
+            .split('\n')
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .unwrap_or_default();
+        line.chars().take(max_chars).collect()
+    };
+    let (selection, comment) = (first(&ann.selection), first(&ann.comment));
+    let selection = if selection.is_empty() {
+        "(no selection)".to_string()
+    } else {
+        format!("\"{selection}\"")
+    };
+    if comment.is_empty() {
+        selection
+    } else {
+        format!("{selection}  - {comment}")
+    }
 }
 
 #[cfg(test)]

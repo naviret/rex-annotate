@@ -304,7 +304,7 @@ fn move_to_history_and_restore_from_history() {
         .unwrap()
         .unwrap();
     assert_eq!(ids(&entry.annotations), ["a1", "a3"]);
-    assert!(entry.sent && entry.into == OTHER_BLOCK && entry.into_name == "gm / tab 1 / claude");
+    assert!(entry.sent && entry.pasted_into == OTHER_BLOCK && entry.pasted_into_name == "gm / tab 1 / claude");
     assert!(!entry.pasted_at.is_empty());
     let doc = s.load(SESSION).unwrap();
     assert_eq!(ids(&doc.pending), ["a2"]);

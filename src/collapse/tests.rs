@@ -1,4 +1,5 @@
 use super::*;
+use crate::store::JsonObject;
 
 #[test]
 fn collapse_keeps_the_first_and_last_lines() {
@@ -13,4 +14,28 @@ fn collapse_keeps_the_first_and_last_lines() {
     assert_eq!(collapsed("a\nb\n\n", 7), ["a", "b"]);
     assert_eq!(collapsed("a\nb\nc", 3), ["a", "b", "c"]);
     assert_eq!(collapsed("", 7), [""]);
+}
+
+fn ann(selection: &str, comment: &str) -> Annotation {
+    Annotation {
+        id: "a1".to_string(),
+        block: "block:1".to_string(),
+        captured_at: String::new(),
+        selection: selection.to_string(),
+        comment: comment.to_string(),
+        edited_at: None,
+        unknown_fields: JsonObject::new(),
+    }
+}
+
+#[test]
+fn first_lines_are_trimmed_and_cut() {
+    let long = "é".repeat(70);
+    let want = format!("\"{}\"  - {}", "é".repeat(60), "✓".repeat(60));
+    assert_eq!(
+        first_lines(&ann(&format!("\n  \t\n {long} \nmore"), &"✓".repeat(61)), 60),
+        want
+    );
+    assert_eq!(first_lines(&ann("", "\n note\n"), 60), "(no selection)  - note");
+    assert_eq!(first_lines(&ann(" \n\t", ""), 60), "(no selection)");
 }

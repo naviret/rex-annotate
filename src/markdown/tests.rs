@@ -39,7 +39,7 @@ fn doc() -> SessionDoc {
 #[test]
 fn render_grouped_by_block() {
     let d = doc();
-    let out = render(&pending_items(&d), "/h/u");
+    let out = render(&d.pending_items(), "/h/u");
     assert_eq!(
         out,
         [
@@ -86,14 +86,14 @@ fn selection_without_comment() {
     let mut d = doc();
     d.pending.truncate(1);
     d.pending[0].comment.clear();
-    assert!(render(&pending_items(&d), "/h/u").ends_with("```\nmake test\nFAILED\n```"));
+    assert!(render(&d.pending_items(), "/h/u").ends_with("```\nmake test\nFAILED\n```"));
 }
 
 /// The store scenario's final file renders as the committed fixture.
 #[test]
 fn scenario_renders_like_the_fixture() {
     let doc: SessionDoc = serde_json::from_str(&read("store/scenario-expected.json")).unwrap();
-    let mut items = pending_items(&doc);
+    let mut items = doc.pending_items();
     items.extend(doc.history.iter().flat_map(|e| e.annotations.iter().map(|a| (&doc, a))));
     assert_eq!(render(&items, "/work"), read("markdown/scenario.md"));
 }
@@ -102,7 +102,7 @@ fn scenario_renders_like_the_fixture() {
 #[test]
 fn mixed_sessions_render_like_the_fixture() {
     let docs: Vec<SessionDoc> = serde_json::from_str(&read("markdown/mixed-input.json")).unwrap();
-    let items: Vec<Item<'_>> = docs.iter().flat_map(pending_items).collect();
+    let items: Vec<Item<'_>> = docs.iter().flat_map(SessionDoc::pending_items).collect();
     assert_eq!(render(&items, "/work"), read("markdown/mixed.md"));
 }
 
@@ -133,7 +133,7 @@ fn equal_timestamps_keep_input_order() {
         "pending": pending,
     }))
     .unwrap();
-    let out = render(&pending_items(&d), "/h/u");
+    let out = render(&d.pending_items(), "/h/u");
     let comments: Vec<&str> = out.lines().filter_map(|l| l.strip_prefix("> ")).collect();
     let mut expected = vec!["first", "third", "second"];
     expected.extend(burst.iter().map(String::as_str));
@@ -148,7 +148,7 @@ fn comments(pending: Vec<Value>) -> Vec<String> {
         "pending": pending,
     }))
     .unwrap();
-    let out = render(&pending_items(&d), "/h/u");
+    let out = render(&d.pending_items(), "/h/u");
     out.lines()
         .filter_map(|l| l.strip_prefix("> "))
         .map(str::to_string)

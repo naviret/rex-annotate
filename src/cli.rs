@@ -11,11 +11,12 @@ use clap::{ArgGroup, Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use serde_json::{Value, json};
 
 use crate::annotate;
+use crate::collapse::first_lines;
 use crate::markdown;
 use crate::names;
 use crate::paste::{self, PasteError};
 use crate::rex::{self, Rex, RexError};
-use crate::store::{self, Annotation, JsonObject, Session, SessionDoc, Store, StoreError};
+use crate::store::{self, JsonObject, Session, SessionDoc, Store, StoreError};
 use crate::time::short_time_now;
 use crate::trace::Trace;
 
@@ -386,7 +387,7 @@ fn annotate(args: &AnnotateArgs, store: &Store, env: Env, trace: &Trace) -> Resu
 fn paste(args: &PasteArgs, store: &Store, rex: &Rex, trace: &Trace, io: &mut Io) -> Result<u8> {
     let (session_id, block_id) = (&args.block.session, &args.block.id);
     let doc = store.load(session_id)?;
-    let items = markdown::pending_items(&doc);
+    let items = doc.pending_items();
     let Some(pasted) = paste::paste(store, rex, trace, &items, session_id, block_id, args.send)? else {
         return print_line(io, "No pending annotations in this session.");
     };
@@ -452,6 +453,9 @@ fn list(args: &ListArgs, store: &Store, io: &mut Io) -> Result<u8> {
     Ok(0)
 }
 
+/// Where `list` cuts a line of a selection or comment.
+const MAX_LINE_CHARS: usize = 60;
+
 fn list_pending(doc: &SessionDoc, io: &mut Io) -> io::Result<()> {
     if doc.pending.is_empty() {
         return Ok(());
@@ -460,7 +464,7 @@ fn list_pending(doc: &SessionDoc, io: &mut Io) -> io::Result<()> {
     for ann in &doc.pending {
         let block = doc.blocks.get(&ann.block).and_then(Value::as_object);
         let place = names::location(&doc.session, block, &ann.block);
-        writeln!(io.out, "  {}  {place}  {}", ann.id, first_lines(ann))?;
+        writeln!(io.out, "  {}  {place}  {}", ann.id, first_lines(ann, MAX_LINE_CHARS))?;
     }
     Ok(())
 }
@@ -471,16 +475,16 @@ fn list_history(doc: &SessionDoc, io: &mut Io) -> io::Result<()> {
     }
     session_line(&doc.session, io)?;
     for entry in &doc.history {
-        let into = if entry.into_name.is_empty() {
-            &entry.into
+        let into = if entry.pasted_into_name.is_empty() {
+            &entry.pasted_into
         } else {
-            &entry.into_name
+            &entry.pasted_into_name
         };
         let how = if entry.sent { "pasted + Enter" } else { "pasted only" };
         let when = short_time_now(&entry.pasted_at);
         writeln!(io.out, "  {}  Pasted {when} → {into} ({how})", entry.id)?;
         for ann in &entry.annotations {
-            writeln!(io.out, "      {}  {}", ann.id, first_lines(ann))?;
+            writeln!(io.out, "      {}  {}", ann.id, first_lines(ann, MAX_LINE_CHARS))?;
         }
     }
     Ok(())
@@ -490,33 +494,9 @@ fn session_line(session: &Session, io: &mut Io) -> io::Result<()> {
     writeln!(io.out, "{}  {}", names::session_name(session), session.id)
 }
 
-/// The first non-blank line of the selection, quoted, and of the comment, each cut to
-/// 60 characters.
-fn first_lines(ann: &Annotation) -> String {
-    let first = |text: &str| -> String {
-        let line = text
-            .split('\n')
-            .map(str::trim)
-            .find(|l| !l.is_empty())
-            .unwrap_or_default();
-        line.chars().take(60).collect()
-    };
-    let (selection, comment) = (first(&ann.selection), first(&ann.comment));
-    let selection = if selection.is_empty() {
-        "(no selection)".to_string()
-    } else {
-        format!("\"{selection}\"")
-    };
-    if comment.is_empty() {
-        selection
-    } else {
-        format!("{selection}  - {comment}")
-    }
-}
-
 fn render(args: &RenderArgs, store: &Store, io: &mut Io) -> Result<u8> {
     let doc = store.load(&args.session)?;
-    let items = markdown::pending_items(&doc);
+    let items = doc.pending_items();
     let home = store::home_dir();
     let text = markdown::render(&items, &home.to_string_lossy());
     if args.json {

@@ -1,9 +1,12 @@
 import os
+import pty
 import stat
 
 import pytest
 
 from rex_annotate import clipboard
+
+DEADLINE = 30
 
 
 def tool(d, name, body):
@@ -83,3 +86,22 @@ def test_write_returns_while_a_child_keeps_serving(bindir):
     t = time.monotonic()
     assert clipboard.write("x", "linux", env(bindir), timeout=2.0) == "xclip"
     assert time.monotonic() - t < 1.5
+
+
+def test_copied_text_outlives_the_terminal(bindir):
+    # Like xclip on X11: a child left behind holds the text and serves it to one paste.
+    tool(bindir, "xclip", """case "$*" in *-o) exec /bin/cat "$0.paste" ;; esac
+/usr/bin/mkfifo "$0.paste"
+text=$(/bin/cat)
+printf %s "$text" > "$0.paste" &""")
+    pid, primary = pty.fork()
+    if pid == 0:
+        try:
+            clipboard.write("copy me", "linux", env(bindir), timeout=DEADLINE)
+            os._exit(0)
+        finally:
+            os._exit(1)
+    status = os.waitpid(pid, 0)[1]
+    os.close(primary)
+    assert status == 0
+    assert clipboard.read("linux", env(bindir), timeout=DEADLINE) == ("copy me", "xclip")

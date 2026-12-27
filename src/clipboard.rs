@@ -1,6 +1,7 @@
 //! Read and write the system clipboard with the platform's command-line tools.
 
 use std::fmt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -87,7 +88,13 @@ fn run_first(
     let mut errors = Vec::new();
     for (path, (name, args)) in installed(tools, env)? {
         let mut command = Command::new(path);
-        command.args(args).stdout(stdout()).stderr(Stdio::null());
+        // Closing the terminal hangs up its foreground process group, so each tool gets its own:
+        // the child xclip leaves running to serve pastes has to outlive the terminal.
+        command
+            .args(args)
+            .stdout(stdout())
+            .stderr(Stdio::null())
+            .process_group(0);
         match process::run(&mut command, input, limit) {
             Ok(output) if output.status.success() => return Ok((output.stdout, name)),
             Ok(output) => errors.push(format!("{name}: {}", process::exit_reason(output.status))),

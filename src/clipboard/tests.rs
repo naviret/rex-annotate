@@ -118,3 +118,38 @@ fn write_returns_while_a_child_keeps_serving() {
     assert_eq!(write_with("x", "linux", x11(&dir), LIMIT).unwrap(), "xclip");
     assert!(start.elapsed() < Duration::from_secs(8), "{:?}", start.elapsed());
 }
+
+#[test]
+fn copied_text_outlives_the_terminal() {
+    // This test runs itself again in a terminal, to copy with the tools in this folder.
+    const TOOLS: &str = "REX_ANNOTATE_TEST_TOOLS";
+    if let Ok(path) = std::env::var(TOOLS) {
+        write_with("copy me", "linux", |k| (k == "PATH").then(|| path.clone()), LIMIT).unwrap();
+        return;
+    }
+    // Like xclip on X11: a child left behind holds the text and serves it to one paste.
+    let dir = tools(&[(
+        "xclip",
+        r#"case "$*" in *-o) exec cat "$0.paste" ;; esac
+mkfifo "$0.paste"
+text=$(cat)
+printf %s "$text" > "$0.paste" &"#,
+    )]);
+    let copy = r#""$TEST_PROGRAM" --exact clipboard::tests::copied_text_outlives_the_terminal"#;
+    // `script` runs a command in a new terminal, and closes it when the command ends.
+    let mut terminal = Command::new("script");
+    if cfg!(target_os = "macos") {
+        terminal.args(["-q", "/dev/null", "/bin/sh", "-c", copy]);
+    } else {
+        terminal.args(["-q", "-e", "-c", copy, "/dev/null"]);
+    }
+    terminal
+        .env("SHELL", "/bin/sh")
+        .env("TEST_PROGRAM", std::env::current_exe().unwrap())
+        .env(TOOLS, dir.path())
+        .stdout(Stdio::piped());
+    let output = process::run(&mut terminal, b"", LIMIT).unwrap();
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success() && printed.contains("1 passed"), "{printed}");
+    assert_eq!(read_text("linux", x11(&dir)), ("copy me".to_string(), "xclip"));
+}

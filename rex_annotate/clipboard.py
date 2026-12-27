@@ -65,13 +65,15 @@ def write(text: str, platform: str | None = None, env=None, timeout: float = 3.0
 
     The tool's output goes to /dev/null, not to pipes: on X11 xclip leaves a
     child running to serve pastes, and that child would hold a pipe open so the
-    call never saw end of file. A failure is reported by its exit code.
+    call never saw end of file. A failure is reported by its exit code. The tool
+    runs in a session of its own, so closing the terminal doesn't stop that child.
     """
     errors = []
     for argv in _tools("write", platform, env):
         try:
             res = subprocess.run(argv, input=text.encode("utf-8"), stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL, timeout=timeout, env=env)
+                                 stderr=subprocess.DEVNULL, timeout=timeout, env=env,
+                                 start_new_session=True)
         except (OSError, subprocess.TimeoutExpired) as e:
             errors.append(f"{os.path.basename(argv[0])}: {e}")
             continue

@@ -149,6 +149,15 @@ impl SessionDoc {
         self.pending.iter().map(|annotation| (self, annotation)).collect()
     }
 
+    /// The annotations in history, newest paste first.
+    pub fn history_items(&self) -> Vec<Item<'_>> {
+        let pastes = self.history.iter().rev();
+        pastes
+            .flat_map(|paste| &paste.annotations)
+            .map(|annotation| (self, annotation))
+            .collect()
+    }
+
     /// The window ID recorded for a block, if any.
     pub fn block_window_id(&self, block_id: &str) -> Option<&str> {
         self.blocks.get(block_id)?.get("window")?.get("id")?.as_str()

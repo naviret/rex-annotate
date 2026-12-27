@@ -15,3 +15,4 @@ pub mod store;
 pub mod terminal;
 pub mod time;
 pub mod trace;
+pub mod tree;

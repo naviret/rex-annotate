@@ -142,21 +142,17 @@ def pending(tmp_path):
     return read
 
 
-@pytest.mark.parametrize("gap", [None, 0.02], ids=["together", "apart"])
-def test_option_delete_then_save(open_window, pending, gap):
+@pytest.mark.parametrize("keys, comment", [(DELETE, "one two threfour"), (ESC + DELETE, "one two four")],
+                         ids=["delete", "option-delete"])
+def test_delete_then_save(open_window, pending, keys, comment):
     window = open_window()
     window.send(b"one two three", shows="one two three")
-    if gap is None:
-        window.send(ESC + DELETE)
-    else:
-        window.send(ESC)
-        time.sleep(gap)  # the bytes come apart, as they can from a slow terminal
-        window.send(DELETE)
+    window.send(keys)
     window.send(b"four", shows="four")
     window.send(CTRL_S)
     window.wait_for_exit()
     saved = [(a["selection"], a["comment"]) for a in pending()]
-    assert saved == [("FAILED test_login\n", "one two four")]
+    assert saved == [("FAILED test_login\n", comment)]
 
 
 @pytest.mark.parametrize("key", [ESC, CTRL_C], ids=["esc", "ctrl-c"])

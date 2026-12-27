@@ -207,9 +207,13 @@ fn url_paths_are_decoded() {
 }
 
 #[test]
-fn live_sessions_by_id() {
+fn open_sessions_by_id() {
     let (rex, trace) = (StandInRex::new(""), no_trace());
-    let sessions = Rex::new(Some(rex.exe.clone()), &trace).live_sessions().unwrap();
+    // macOS checks a new program on its first run, which can outlast the limit on a busy Mac.
+    let first_run = Command::new(&rex.exe).stdin(Stdio::null()).status().unwrap();
+    assert!(first_run.success());
+    fs::remove_file(rex.dir.path().join("rex.log")).unwrap();
+    let sessions = Rex::new(Some(rex.exe.clone()), &trace).open_sessions().unwrap();
     let expected = [("session:1", "one"), ("session:2", "")].map(|(id, label)| (id.to_string(), label.to_string()));
     assert_eq!(sessions, HashMap::from(expected));
     assert_eq!(rex.calls()[0].0, "--autostart=false api call session.list -");
@@ -267,7 +271,7 @@ fn errors_name_the_method_and_the_reason() {
         rex.block_method(SESSION, BLOCK, "title").unwrap_err().to_string(),
         "block.method title: exit 2"
     );
-    let missing = Rex::new(None, &trace).live_sessions().unwrap_err();
+    let missing = Rex::new(None, &trace).open_sessions().unwrap_err();
     assert!(missing.to_string().contains("REX_ANNOTATE_REX"), "{missing}");
 }
 

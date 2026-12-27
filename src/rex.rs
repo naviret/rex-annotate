@@ -21,6 +21,8 @@ const BUNDLE_CLI: &str = "Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS
 
 /// How long one call may take.
 const LIMIT: Duration = Duration::from_secs(10);
+/// How long to wait for the list of sessions, which a window waits for.
+const OPEN_SESSIONS_LIMIT: Duration = Duration::from_secs(2);
 
 #[derive(Debug)]
 pub enum RexError {
@@ -85,6 +87,7 @@ fn is_spelled_exactly(path: &Path) -> bool {
 }
 
 /// The Rex server, called through the `rex` CLI. Every call is traced.
+#[derive(Clone)]
 pub struct Rex<'a> {
     exe: Option<PathBuf>,
     limit: Duration,
@@ -120,9 +123,10 @@ impl<'a> Rex<'a> {
         self.block_event(session_id, block_id, event)
     }
 
-    /// The label of every live session, by session ID.
-    pub fn live_sessions(&self) -> Result<HashMap<String, String>> {
-        let list = self.call("session.list", &json!({}), None)?;
+    /// The label of every open session, by session ID.
+    pub fn open_sessions(&self) -> Result<HashMap<String, String>> {
+        let rex = self.clone().with_limit(OPEN_SESSIONS_LIMIT);
+        let list = rex.call("session.list", &json!({}), None)?;
         Ok(objects(&list, "sessions")
             .map(|session| (text(Some(session), "session_id"), text(Some(session), "label")))
             .filter(|(id, _)| !id.is_empty())

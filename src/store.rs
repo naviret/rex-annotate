@@ -174,6 +174,23 @@ pub enum StoreError {
     NoBlockId,
 }
 
+impl StoreError {
+    /// The problem in a few words, with the file's name instead of its path.
+    pub fn summary(&self) -> String {
+        let name = |path: &Path| path.file_name().unwrap_or(path.as_os_str()).display().to_string();
+        match self {
+            StoreError::Io { path, source } => format!("{}: {source}", name(path)),
+            StoreError::BadJson { path, .. } => format!("{} is not valid JSON", name(path)),
+            StoreError::NotAStoreFile { path, .. } => format!("{} is not a valid store file", name(path)),
+            StoreError::BadVersion { path, found } => {
+                format!("{} has version {found}, expected {VERSION}", name(path))
+            }
+            StoreError::NoSessionId { path } => format!("{} has no session ID", name(path)),
+            StoreError::NoBlockId => self.to_string(),
+        }
+    }
+}
+
 impl fmt::Display for StoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

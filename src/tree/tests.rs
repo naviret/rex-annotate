@@ -36,19 +36,19 @@ fn docs() -> Vec<SessionDoc> {
     }]);
     vec![
         doc("session:gone", "old-work", json!({}), closed, json!([])),
-        doc("session:live", "restless-atoll", json!({}), other, json!([])),
+        doc("session:open", "restless-atoll", json!({}), other, json!([])),
         doc(SESSION, "gentle-marsh", blocks, pending, history),
     ]
 }
 
-fn live() -> HashMap<String, String> {
-    [(SESSION, "gentle-marsh"), ("session:live", "restless-atoll")]
+fn open_sessions() -> HashMap<String, String> {
+    [(SESSION, "gentle-marsh"), ("session:open", "restless-atoll")]
         .map(|(id, label)| (id.to_string(), label.to_string()))
         .into()
 }
 
-fn build_live<'a>(docs: &'a [SessionDoc], tab: Tab) -> Vec<Node<'a>> {
-    build(docs, tab, SESSION, Some(&live()))
+fn build_with_rex<'a>(docs: &'a [SessionDoc], tab: Tab) -> Vec<Node<'a>> {
+    build(docs, tab, SESSION, Some(&open_sessions()))
 }
 
 fn labels<'n>(nodes: &'n [Node]) -> Vec<&'n str> {
@@ -70,7 +70,7 @@ fn outline(nodes: &[Node], folds: &Folds) -> Vec<String> {
 #[test]
 fn pending_tab() {
     let docs = docs();
-    let sessions = build_live(&docs, Tab::Pending);
+    let sessions = build_with_rex(&docs, Tab::Pending);
     assert_eq!(
         labels(&sessions),
         ["gentle-marsh", "restless-atoll", "old-work  (closed)"]
@@ -102,7 +102,7 @@ fn history_tab() {
         "annotations": [{"id": "a8", "block": BLOCK, "selection": "b"}, {"id": "a9", "block": BLOCK, "comment": "c"}],
     });
     docs[2].history.insert(0, serde_json::from_value(older).unwrap());
-    let sessions = build_live(&docs, Tab::History);
+    let sessions = build_with_rex(&docs, Tab::History);
     assert_eq!(labels(&sessions), ["gentle-marsh"]);
     assert_eq!(item_ids(&sessions[0]), ["a0", "a8", "a9"]);
     let when = short_time_now("2026-12-19T11:00:00Z");
@@ -136,7 +136,7 @@ fn a_window_is_named_and_placed_as_its_latest_block_saved_it() {
         {"id": "a3", "block": "old"}, {"id": "a4", "block": "other"},
     ]);
     let docs = [doc(SESSION, "gentle-marsh", blocks, pending, json!([]))];
-    let sessions = build_live(&docs, Tab::Pending);
+    let sessions = build_with_rex(&docs, Tab::Pending);
     let windows = &sessions[0].children;
     assert_eq!(labels(windows), ["docs", "backend"]);
     assert_eq!(item_ids(&windows[1]), ["a1", "a2", "a3"]);
@@ -145,11 +145,11 @@ fn a_window_is_named_and_placed_as_its_latest_block_saved_it() {
 #[test]
 fn the_label_in_rex_replaces_the_stored_one() {
     let docs = docs();
-    let live = HashMap::from([
+    let open_sessions = HashMap::from([
         (SESSION.to_string(), "renamed".to_string()),
-        ("session:live".to_string(), String::new()),
+        ("session:open".to_string(), String::new()),
     ]);
-    let sessions = build(&docs, Tab::Pending, SESSION, Some(&live));
+    let sessions = build(&docs, Tab::Pending, SESSION, Some(&open_sessions));
     assert_eq!(labels(&sessions), ["renamed", "restless-atoll", "old-work  (closed)"]);
 }
 
@@ -246,14 +246,14 @@ fn only_the_current_session_is_open() {
         "restless-atoll",
         "old-work  (closed)",
     ];
-    let sessions = build_live(&docs, Tab::Pending);
+    let sessions = build_with_rex(&docs, Tab::Pending);
     assert_eq!(outline(&sessions, &Folds::new()), current);
 }
 
 #[test]
 fn folds_and_keys_survive_a_reload() {
     let mut docs = docs();
-    let sessions = build_live(&docs, Tab::Pending);
+    let sessions = build_with_rex(&docs, Tab::Pending);
     let window = &sessions[0].children[1];
     let annotation = window.children[0].children[0].key.clone();
     let folds = Folds::from([(window.key.clone(), false), (sessions[1].key.clone(), true)]);
@@ -282,7 +282,7 @@ fn folds_and_keys_survive_a_reload() {
     let new = json!({"id": "a4", "block": BLOCK, "selection": "new"});
     docs[2].pending.insert(0, serde_json::from_value(new).unwrap());
     docs.reverse();
-    let sessions = build_live(&docs, Tab::Pending);
+    let sessions = build_with_rex(&docs, Tab::Pending);
     assert_eq!(outline(&sessions, &folds)[..3], ["gentle-marsh", "  tab 1", "  build"]);
     let rows = visible_rows(&sessions, &Folds::new());
     let row = rows.iter().find(|row| row.node.key == annotation).unwrap();

@@ -90,7 +90,7 @@ pub fn paste(
 }
 
 /// The items' annotation IDs under their session IDs, both in the order given.
-fn annotation_ids_by_session<'a>(items: &[Item<'a>]) -> Vec<(&'a str, Vec<&'a str>)> {
+pub fn annotation_ids_by_session<'a>(items: &[Item<'a>]) -> Vec<(&'a str, Vec<&'a str>)> {
     let mut groups: Vec<(&str, Vec<&str>)> = Vec::new();
     for (doc, annotation) in items {
         let session_id = doc.session.id.as_str();

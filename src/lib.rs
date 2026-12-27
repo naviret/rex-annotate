@@ -6,6 +6,7 @@ pub mod clipboard;
 pub mod collapse;
 pub mod comment_box;
 pub mod draw;
+pub mod manager;
 pub mod markdown;
 pub mod names;
 pub mod paste;

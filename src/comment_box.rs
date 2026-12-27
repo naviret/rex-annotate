@@ -28,7 +28,13 @@ impl Default for CommentBox {
 
 impl CommentBox {
     pub fn new() -> CommentBox {
-        let mut editor = TextArea::default();
+        CommentBox::with_text("")
+    }
+
+    /// A box with `text` to edit, and the cursor at its end.
+    pub fn with_text(text: &str) -> CommentBox {
+        let mut editor = TextArea::from(text.split('\n'));
+        editor.move_cursor(CursorMove::Jump(u16::MAX, u16::MAX));
         editor.set_wrap_mode(WrapMode::WordOrGlyph);
         editor.set_tab_length(TAB_LENGTH);
         editor.set_max_histories(MAX_UNDO);
@@ -119,20 +125,29 @@ impl CommentBox {
             .insert_str(text.replace(|c: char| c.is_control() && c != '\n' && c != '\t', ""));
     }
 
-    /// Draw the box, scrolled so the cursor is in view, and put the terminal's cursor there.
+    /// Draw the box, with a bar at its left.
     pub fn draw(&self, frame: &mut Frame, area: Rect) {
-        if area.is_empty() {
-            return;
-        }
         let mut text_area = area;
-        // Keep a column free for the cursor after a full row, unless the box is too narrow.
         if area.width >= 4 {
             for row in area.rows() {
                 frame.render_widget(Span::styled(BAR, Color::Cyan), row);
             }
             text_area.x += 2;
-            text_area.width -= 3;
+            text_area.width -= 2;
         }
+        self.draw_text(frame, text_area);
+    }
+
+    /// Draw the text, scrolled so the cursor is in view, and put the terminal's cursor there.
+    pub fn draw_text(&self, frame: &mut Frame, area: Rect) {
+        if area.is_empty() {
+            return;
+        }
+        // Keep a column free for the cursor after a full row.
+        let text_area = Rect {
+            width: (area.width - 1).max(1),
+            ..area
+        };
         frame.render_widget(&self.editor, text_area);
 
         let (top_row, _) = self.editor.scroll_offset();

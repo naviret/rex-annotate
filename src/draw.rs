@@ -5,10 +5,18 @@ use ratatui::buffer::CellWidth;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
+use ratatui::widgets::{Paragraph, Wrap};
+
+use crate::collapse::CollapsedLine;
 
 pub const ACCENT: Style = Style::new().cyan();
 pub const DIM: Style = Style::new().gray().dim();
+pub const COMMENT: Style = Style::new().green();
+pub const MARK: Style = Style::new().magenta().bold();
 pub const WARNING: Style = Style::new().yellow();
+
+/// The most rows a long message takes.
+const MAX_MESSAGE_ROWS: u16 = 5;
 
 /// Cut `rows` rows off the top of `area`, or as many as leave it one row.
 pub fn take_top(area: &mut Rect, rows: u16) -> Rect {
@@ -45,6 +53,39 @@ pub fn draw_rule(frame: &mut Frame, area: Rect, title: &str) {
     let start_width = Span::raw(&start).width();
     let line = "─".repeat(usize::from(area.width).saturating_sub(start_width));
     draw_line(frame, area, &format!("{start}{line}"), DIM);
+}
+
+/// Draw a line of a shortened selection, with a bar before it.
+pub fn draw_selection_line(frame: &mut Frame, area: Rect, line: CollapsedLine) {
+    let style = match line {
+        CollapsedLine::Text(_) => Style::new(),
+        CollapsedLine::Hidden(_) => WARNING,
+    };
+    let text = fit(&line.to_string(), area.width.saturating_sub(2));
+    let bar = Span::styled("┃ ", DIM);
+    frame.render_widget(Line::from(vec![bar, Span::styled(text, style)]), area);
+}
+
+/// How many rows `draw_message` needs for `message`.
+pub fn message_rows(message: &str, width: u16) -> u16 {
+    let columns = Span::raw(message).width();
+    if columns < usize::from(width) {
+        return 1;
+    }
+    // One more, because rows that end between words aren't full.
+    let rows = columns / usize::from(width.max(1)) + 2;
+    u16::try_from(rows).unwrap_or(u16::MAX).min(MAX_MESSAGE_ROWS)
+}
+
+/// Draw a message, indented by a column and wrapped between words.
+pub fn draw_message(frame: &mut Frame, area: Rect, message: &str, style: Style) {
+    let indented = Rect {
+        x: area.x + area.width.min(1),
+        width: area.width.saturating_sub(1),
+        ..area
+    };
+    let message = Paragraph::new(message).style(style);
+    frame.render_widget(message.wrap(Wrap { trim: true }), indented);
 }
 
 /// `text` for one row of `width` columns: tabs become spaces, other control characters are

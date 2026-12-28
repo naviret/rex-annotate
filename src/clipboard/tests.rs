@@ -113,10 +113,17 @@ fn write_falls_back_and_copies_the_text() {
 #[test]
 fn write_returns_while_a_child_keeps_serving() {
     // Like xclip on X11: exits at once, leaving a child with the inherited stdout and stderr.
-    let dir = tools(&[("xclip", "cat > /dev/null; sleep 20 & exit 0")]);
-    let start = Instant::now();
+    let dir = tools(&[("xclip", r#"cat > /dev/null; sleep 60 & echo $! > "$0.pid""#)]);
     assert_eq!(write_with("x", "linux", x11(&dir), LIMIT).unwrap(), "xclip");
-    assert!(start.elapsed() < Duration::from_secs(8), "{:?}", start.elapsed());
+    // Fails if the child has already ended.
+    let kill = r#"kill "$(cat "$0")""#;
+    let pid_file = dir.path().join("xclip.pid");
+    let killed = Command::new("/bin/sh")
+        .args(["-c", kill])
+        .arg(pid_file)
+        .status()
+        .unwrap();
+    assert!(killed.success());
 }
 
 #[test]

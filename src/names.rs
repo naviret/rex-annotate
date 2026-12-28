@@ -50,14 +50,18 @@ pub fn window_name(window: Option<&JsonObject>) -> String {
     if !label.is_empty() && !is_default_window_label(label) {
         return label.to_string();
     }
-    let index = window.and_then(|w| w.get("index")).and_then(Value::as_u64);
-    if let Some(index) = index.filter(|n| *n >= 1) {
+    if let Some(index) = window_index(window) {
         return format!("tab {index}");
     }
     match text(window, "id") {
         "" => "window ?".to_string(),
         id => format!("window {}", short_id(id)),
     }
+}
+
+/// The window's position in its session, when it is a whole number of at least 1.
+pub fn window_index(window: Option<&JsonObject>) -> Option<u64> {
+    window?.get("index")?.as_u64().filter(|n| *n >= 1)
 }
 
 /// The session's label, else its short ID.

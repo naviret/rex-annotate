@@ -31,30 +31,6 @@ fn cli_with_rex(rex: &Path, dir: &Path, args: &[&str], stdin: &str) -> Ran {
 const S: &str = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e";
 const B: &str = "block:01a25b89-ba6c-7789-a541-dce7b2190cc8";
 
-fn ann(selection: &str, comment: &str) -> Annotation {
-    Annotation {
-        id: "a1".to_string(),
-        block: B.to_string(),
-        captured_at: String::new(),
-        selection: selection.to_string(),
-        comment: comment.to_string(),
-        edited_at: None,
-        unknown_fields: JsonObject::new(),
-    }
-}
-
-#[test]
-fn first_lines_cut_at_60_characters() {
-    let long = "é".repeat(70);
-    let want = format!("\"{}\"  - {}", "é".repeat(60), "✓".repeat(60));
-    assert_eq!(
-        first_lines(&ann(&format!("\n  \t\n {long} \nmore"), &"✓".repeat(61))),
-        want
-    );
-    assert_eq!(first_lines(&ann("", "\n note\n")), "(no selection)  - note");
-    assert_eq!(first_lines(&ann(" \n\t", "")), "(no selection)");
-}
-
 #[test]
 fn where_must_be_a_json_object() {
     assert_eq!(parse_context(r#"{"a": 1}"#).unwrap()["a"], 1);

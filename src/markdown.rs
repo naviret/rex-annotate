@@ -5,12 +5,9 @@ use std::collections::HashMap;
 use serde_json::Value;
 
 use crate::names::{self, text};
-use crate::store::{self, Annotation, SessionDoc};
+use crate::store::{self, Annotation, Item, SessionDoc};
 
 pub const HEADING: &str = "## Annotations on terminal selections";
-
-/// An annotation together with the session file it belongs to, which holds its block info.
-pub type Item<'a> = (&'a SessionDoc, &'a Annotation);
 
 /// A code fence longer than any run of backticks in `text`, at least three long, so the
 /// text can't close it early.
@@ -88,11 +85,6 @@ pub fn render(items: &[Item<'_>], home: &str) -> String {
             .map(|(i, (doc, ann))| annotation_md(i + 1, doc, ann, home)),
     );
     parts.join("\n\n")
-}
-
-/// A session's pending annotations as items.
-pub fn pending_items(doc: &SessionDoc) -> Vec<Item<'_>> {
-    doc.pending.iter().map(|a| (doc, a)).collect()
 }
 
 #[cfg(test)]

@@ -33,7 +33,7 @@ pub struct SessionDoc {
     #[serde(default)]
     pub pending: Vec<Annotation>,
     #[serde(default)]
-    pub history: Vec<Paste>,
+    pub history: Vec<AnnotationHistory>,
     #[serde(default = "default_next_id")]
     pub next_id: u64,
     /// Fields this version doesn't know, kept so they are written back.
@@ -70,14 +70,14 @@ pub struct Annotation {
 
 /// One paste: the annotations it moved out of pending, and where they went.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Paste {
+pub struct AnnotationHistory {
     pub id: String,
     #[serde(default)]
     pub pasted_at: String,
-    #[serde(default)]
-    pub into: String,
-    #[serde(default)]
-    pub into_name: String,
+    #[serde(rename = "into", default)]
+    pub pasted_into: String,
+    #[serde(rename = "into_name", default)]
+    pub pasted_into_name: String,
     #[serde(default)]
     pub sent: bool,
     #[serde(default)]
@@ -89,6 +89,9 @@ pub struct Paste {
 fn default_next_id() -> u64 {
     1
 }
+
+/// An annotation together with the session file it belongs to, which holds its block info.
+pub type Item<'a> = (&'a SessionDoc, &'a Annotation);
 
 impl SessionDoc {
     pub fn empty(session_id: &str) -> SessionDoc {
@@ -139,6 +142,20 @@ impl SessionDoc {
             }
         }
         rec.insert("seen_at".to_string(), Value::String(now()));
+    }
+
+    /// The pending annotations, in the order they are stored.
+    pub fn pending_items(&self) -> Vec<Item<'_>> {
+        self.pending.iter().map(|annotation| (self, annotation)).collect()
+    }
+
+    /// The annotations in history, newest paste first.
+    pub fn history_items(&self) -> Vec<Item<'_>> {
+        let pastes = self.history.iter().rev();
+        pastes
+            .flat_map(|paste| &paste.annotations)
+            .map(|annotation| (self, annotation))
+            .collect()
     }
 
     /// The window ID recorded for a block, if any.
@@ -551,17 +568,17 @@ impl Store {
     }
 
     /// Move pending annotations, in the order given, into one history entry for a paste
-    /// into block `into`. `into_block` updates that block's info. None if
+    /// into block `pasted_into`. `into_block` updates that block's info. None if
     /// none of the IDs is pending.
     pub fn move_to_history(
         &self,
         session_id: &str,
         ann_ids: &[&str],
-        into: &str,
+        pasted_into: &str,
         sent: bool,
-        into_name: &str,
+        pasted_into_name: &str,
         into_block: Option<&JsonObject>,
-    ) -> Result<Option<Paste>> {
+    ) -> Result<Option<AnnotationHistory>> {
         self.transaction(session_id, |doc| {
             if let Some(block) = into_block {
                 doc.update_block_info(block, || (self.clock)());
@@ -575,11 +592,11 @@ impl Store {
             if moved.is_empty() {
                 return Ok(None);
             }
-            let entry = Paste {
+            let entry = AnnotationHistory {
                 id: doc.new_id("p"),
                 pasted_at: (self.clock)(),
-                into: into.to_string(),
-                into_name: into_name.to_string(),
+                pasted_into: pasted_into.to_string(),
+                pasted_into_name: pasted_into_name.to_string(),
                 sent,
                 annotations: moved,
                 unknown_fields: JsonObject::new(),

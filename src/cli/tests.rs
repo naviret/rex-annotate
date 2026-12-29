@@ -61,6 +61,30 @@ fn bad_context_is_a_usage_error() {
 }
 
 #[test]
+fn an_empty_session_id_is_a_usage_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let commands: [&[&str]; 11] = [
+        &["annotate", "--block", B],
+        &["manager", "--block", B],
+        &["paste", "--block", B],
+        &["add", "--block", B],
+        &["list"],
+        &["render"],
+        &["move-to-history", "--block", B, "--ids", "a1"],
+        &["edit", "a1", "--comment", "x"],
+        &["delete", "a1"],
+        &["clear"],
+        &["restore-from-history", "--ids", "a1"],
+    ];
+    for command in commands {
+        let r = cli(dir.path(), &[command, &["--session", ""]].concat(), "text");
+        assert_eq!(r.code, 2, "{command:?}: {}", r.err);
+        assert!(r.err.contains("the session ID is empty"), "{}", r.err);
+    }
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "nothing is saved");
+}
+
+#[test]
 fn version_names_the_program() {
     let dir = tempfile::tempdir().unwrap();
     let r = cli(dir.path(), &["--version"], "");

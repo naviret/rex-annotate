@@ -6,6 +6,8 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::io::{self, Read, Write};
+use std::ops::Deref;
+use std::str::FromStr;
 
 use clap::{ArgGroup, Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use serde_json::{Value, json};
@@ -57,17 +59,39 @@ enum Cmd {
     /// move annotations from history back to pending
     RestoreFromHistory(RestoreArgs),
     /// print the store file for a session
-    Path(SessionRef),
+    Path(PathArgs),
     /// print the rex CLI this tool uses
     RexPath,
 }
 
-/// The session a command acts on: its session ID.
+/// A session ID from the command line. It can't be empty.
+#[derive(Clone, Debug)]
+struct SessionId(String);
+
+impl FromStr for SessionId {
+    type Err = &'static str;
+
+    fn from_str(id: &str) -> std::result::Result<SessionId, &'static str> {
+        if id.is_empty() {
+            return Err("the session ID is empty");
+        }
+        Ok(SessionId(id.to_string()))
+    }
+}
+
+impl Deref for SessionId {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
 #[derive(Args, Debug)]
-struct SessionRef {
+struct PathArgs {
     /// Rex session ID
     #[arg(long)]
-    session: String,
+    session: SessionId,
 }
 
 /// The block a command acts on: its session ID and block ID.
@@ -75,7 +99,7 @@ struct SessionRef {
 struct BlockRef {
     /// Rex session ID
     #[arg(long)]
-    session: String,
+    session: SessionId,
     /// Rex block ID
     #[arg(long = "block", value_name = "BLOCK")]
     id: String,
@@ -114,7 +138,7 @@ struct AddArgs {
 struct ListArgs {
     /// only this session
     #[arg(long)]
-    session: Option<String>,
+    session: Option<SessionId>,
     /// list paste history instead of pending
     #[arg(long)]
     history: bool,
@@ -126,7 +150,7 @@ struct ListArgs {
 struct RenderArgs {
     /// Rex session ID
     #[arg(long)]
-    session: String,
+    session: SessionId,
     /// print {"text": ..., "ids": [...]} instead
     #[arg(long)]
     json: bool,
@@ -151,7 +175,7 @@ struct MoveArgs {
 struct EditArgs {
     /// Rex session ID
     #[arg(long)]
-    session: String,
+    session: SessionId,
     id: String,
     #[arg(long, allow_hyphen_values = true)]
     comment: String,
@@ -161,7 +185,7 @@ struct EditArgs {
 struct DeleteArgs {
     /// Rex session ID
     #[arg(long)]
-    session: String,
+    session: SessionId,
     #[arg(required = true)]
     ids: Vec<String>,
 }
@@ -170,7 +194,7 @@ struct DeleteArgs {
 struct ClearArgs {
     /// Rex session ID
     #[arg(long)]
-    session: String,
+    session: SessionId,
     /// only this window ID
     #[arg(long)]
     window: Option<String>,
@@ -184,7 +208,7 @@ struct ClearArgs {
 struct RestoreArgs {
     /// Rex session ID
     #[arg(long)]
-    session: String,
+    session: SessionId,
     /// every annotation of this paste (history entry ID)
     #[arg(long)]
     paste: Option<String>,
@@ -368,7 +392,7 @@ fn annotate(args: &AnnotateArgs, store: &Store, env: Env, trace: &Trace) -> Resu
     let find_records = || match args.context.as_ref().filter(|given| !given.is_empty()) {
         Some(given) => {
             let (mut session, block) = given_records(given, block_id);
-            session.id = session_id.clone();
+            session.id = session_id.to_string();
             (session, block)
         }
         None => open_rex(env, trace).context(session_id, block_id),

@@ -113,3 +113,33 @@ pub fn fit(text: &str, width: u16) -> String {
     }
     fitted
 }
+
+/// `text` in rows of at most `width` columns, broken between words where possible.
+pub fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut rows = Vec::new();
+    for line in text.lines() {
+        let line = Span::raw(line.replace('\t', "    "));
+        let mut row = String::new();
+        // Where the row's last word starts.
+        let mut word = 0;
+        for grapheme in line.styled_graphemes(Style::new()) {
+            let symbol = grapheme.symbol;
+            while !row.is_empty() && Span::raw(&row).width() + usize::from(symbol.cell_width()) > width {
+                let cut = if word == 0 || symbol == " " { row.len() } else { word };
+                let next = row.split_off(cut);
+                rows.push(std::mem::replace(&mut row, next));
+                word = 0;
+            }
+            // The space a row is broken at is left out.
+            if symbol == " " && row.is_empty() && !rows.is_empty() {
+                continue;
+            }
+            row.push_str(symbol);
+            if symbol == " " {
+                word = row.len();
+            }
+        }
+        rows.push(row);
+    }
+    rows
+}

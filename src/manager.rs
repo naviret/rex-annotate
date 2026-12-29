@@ -17,7 +17,7 @@ use crate::collapse::collapse;
 use crate::comment_box::CommentBox;
 use crate::draw::{
     ACCENT, COMMENT, DIM, MARK, WARNING, draw_line, draw_message, draw_selection_line, fit, message_rows, take_bottom,
-    take_top,
+    take_top, wrap,
 };
 use crate::markdown;
 use crate::names;
@@ -25,6 +25,7 @@ use crate::paste::{self, PasteError};
 use crate::rex::Rex;
 use crate::store::{self, Annotation, Item, SessionDoc, Store};
 use crate::terminal::{Screen, is_cancel, is_control};
+use crate::time::short_time_now_with_seconds;
 use crate::trace::Trace;
 use crate::tree::{self, Folds, Node, NodeKey, NodeKind, Part, Row, Tab};
 
@@ -84,6 +85,14 @@ struct Manager<'a> {
     mode: Mode,
     /// Shown until the next key.
     message: String,
+    /// Every error since the window opened, oldest first.
+    errors: Vec<LoggedError>,
+}
+
+struct LoggedError {
+    /// When it first happened.
+    at: String,
+    text: String,
 }
 
 /// What keys do.
@@ -92,6 +101,10 @@ enum Mode {
     Edit(Box<Edit>),
     /// Waiting for a yes or no.
     Confirm(Deletion),
+    /// Showing the errors, with `scroll` rows off the top of the box.
+    Errors {
+        scroll: usize,
+    },
 }
 
 struct Edit {
@@ -141,6 +154,7 @@ impl<'a> Manager<'a> {
             scroll: 0,
             mode: Mode::Browse,
             message: String::new(),
+            errors: Vec::new(),
         };
         manager.reload();
         manager
@@ -160,6 +174,9 @@ impl<'a> Manager<'a> {
         let rows_before = self.row_keys();
         let loaded = self.store.load_all();
         self.docs = loaded.docs;
+        for error in &loaded.errors {
+            self.log_error(error.to_string());
+        }
         if self.message.is_empty() {
             self.message = match loaded.errors.as_slice() {
                 [] => String::new(),
@@ -259,6 +276,24 @@ impl<'a> Manager<'a> {
         current.map(SessionDoc::pending_items).unwrap_or_default()
     }
 
+    // Messages
+
+    /// Show what came of an action. An error is also added to the list.
+    fn report(&mut self, outcome: Result<String, String>) {
+        if let Err(error) = &outcome {
+            self.log_error(error.clone());
+        }
+        self.message = outcome.unwrap_or_else(|error| error);
+    }
+
+    /// Add an error to the list, unless it is there already.
+    fn log_error(&mut self, text: String) {
+        if self.errors.iter().all(|error| error.text != text) {
+            let at = store::now_iso();
+            self.errors.push(LoggedError { at, text });
+        }
+    }
+
     // Keys
 
     /// Act on a key or a paste. Breaks when the window should close.
@@ -275,6 +310,17 @@ impl<'a> Manager<'a> {
                     Mode::Edit(_) if is_control(key, 's') => self.save_edit(),
                     Mode::Edit(edit) => edit.comment.handle_key(key),
                     Mode::Confirm(_) => self.answer(key),
+                    Mode::Errors { .. }
+                        if is_cancel(key) || matches!(plain_key(key), Some(KeyCode::Char('!' | 'q'))) =>
+                    {
+                        self.mode = Mode::Browse;
+                    }
+                    Mode::Errors { scroll } => {
+                        if let Some(rows) = plain_key(key).and_then(rows_to_move) {
+                            // Drawing stops it at the last row.
+                            *scroll = scroll.saturating_add_signed(rows);
+                        }
+                    }
                 }
             }
             Event::Paste(text) => {
@@ -295,21 +341,23 @@ impl<'a> Manager<'a> {
         let code = if is_control(key, 'j') {
             // Some tools send Enter as Ctrl+J.
             KeyCode::Enter
-        } else if key.modifiers.difference(KeyModifiers::SHIFT).is_empty() {
-            key.code
+        } else if let Some(code) = plain_key(key) {
+            code
         } else {
             return ControlFlow::Continue(());
         };
+        if let Some(rows) = rows_to_move(code) {
+            self.move_by(rows);
+            return ControlFlow::Continue(());
+        }
         match code {
             KeyCode::Char('q') => return ControlFlow::Break(()),
             KeyCode::Char('p') => return self.paste(),
             KeyCode::Tab => self.switch_tab(),
-            KeyCode::Down | KeyCode::Char('j') => self.move_by(1),
-            KeyCode::Up | KeyCode::Char('k') => self.move_by(-1),
-            KeyCode::PageDown => self.move_by(PAGE),
-            KeyCode::PageUp => self.move_by(-PAGE),
-            KeyCode::Home | KeyCode::Char('g') => self.move_to_top(),
-            KeyCode::End | KeyCode::Char('G') => self.move_by(isize::MAX),
+            KeyCode::Char('!') if !self.errors.is_empty() => self.mode = Mode::Errors { scroll: 0 },
+            KeyCode::Char('c' | 'C') if self.current_items().is_empty() => {
+                self.message = "Nothing to copy.".to_string();
+            }
             KeyCode::Char('c') => self.copy_session(),
             KeyCode::Char('C') => self.copy_session_to_history(),
             KeyCode::Char('x') => self.ask_to_delete_marked(),
@@ -356,10 +404,8 @@ impl<'a> Manager<'a> {
                 self.folds.insert(node.key, !is_open);
             }
             (KeyCode::Char('y'), _) => {
-                self.message = match self.copy(&node.items) {
-                    Ok(()) => format!("Copied {}.", count_annotations(node.items.len())),
-                    Err(problem) => problem,
-                };
+                let copied = format!("Copied {}.", count_annotations(node.items.len()));
+                self.report(self.copy(&node.items).map(|()| copied));
             }
             (KeyCode::Char('d'), NodeKind::Annotation(_)) => {
                 let deletion = Deletion::new(String::new(), &node.items);
@@ -411,10 +457,10 @@ impl<'a> Manager<'a> {
             }
             // The edit stays open, so what was typed isn't lost.
             Ok(false) => {
-                self.message = format!("Not saved: {id} is no longer pending.");
+                self.report(Err(format!("Not saved: {id} is no longer pending.")));
                 self.reload();
             }
-            Err(e) => self.message = format!("Not saved: {e}"),
+            Err(e) => self.report(Err(format!("Not saved: {e}"))),
         }
     }
 
@@ -430,8 +476,7 @@ impl<'a> Manager<'a> {
     }
 
     fn answer(&mut self, key: KeyEvent) {
-        let is_yes =
-            matches!(key.code, KeyCode::Char('y' | 'Y')) && key.modifiers.difference(KeyModifiers::SHIFT).is_empty();
+        let is_yes = matches!(plain_key(key), Some(KeyCode::Char('y' | 'Y')));
         match std::mem::replace(&mut self.mode, Mode::Browse) {
             Mode::Confirm(deletion) if is_yes => self.delete(&deletion),
             _ => self.message = "Cancelled.".to_string(),
@@ -454,35 +499,30 @@ impl<'a> Manager<'a> {
                 }
             }
         }
-        self.message = match error {
-            None => format!("Deleted {}.", count_annotations(deleted)),
-            Some(e) if deleted == 0 => format!("Not deleted: {e}"),
-            Some(e) => format!("Deleted only {}: {e}", count_annotations(deleted)),
-        };
+        self.report(match error {
+            None => Ok(format!("Deleted {}.", count_annotations(deleted))),
+            Some(e) if deleted == 0 => Err(format!("Not deleted: {e}")),
+            Some(e) => Err(format!("Deleted only {}: {e}", count_annotations(deleted))),
+        });
         self.reload();
     }
 
     /// Copy the items as Markdown. The error is the message to show.
     fn copy(&self, items: &[Item]) -> Result<(), String> {
-        if items.is_empty() {
-            return Err("Nothing to copy.".to_string());
-        }
         let text = markdown::render(items, &store::home_dir().to_string_lossy());
         (self.write_clipboard)(&text).map_err(|e| e.to_string())?;
         Ok(())
     }
 
     fn copy_session(&mut self) {
-        self.message = match self.copy(&self.current_items()) {
-            Ok(()) => "Copied all pending in this session.".to_string(),
-            Err(problem) => problem,
-        };
+        let copied = self.copy(&self.current_items());
+        self.report(copied.map(|()| "Copied all pending in this session.".to_string()));
     }
 
     fn copy_session_to_history(&mut self) {
         let items = self.current_items();
         if let Err(problem) = self.copy(&items) {
-            self.message = problem;
+            self.report(Err(problem));
             return;
         }
         let ids: Vec<&str> = items.iter().map(|(_, annotation)| annotation.id.as_str()).collect();
@@ -490,10 +530,10 @@ impl<'a> Manager<'a> {
             self.store
                 .move_to_history(self.session_id, &ids, "clipboard", false, "clipboard", None)
         });
-        self.message = match moved {
-            Ok(_) => "Copied all pending in this session and moved them to history.".to_string(),
-            Err(e) => format!("Copied, but moving the annotations to history failed: {e}"),
-        };
+        self.report(match moved {
+            Ok(_) => Ok("Copied all pending in this session and moved them to history.".to_string()),
+            Err(e) => Err(format!("Copied, but moving the annotations to history failed: {e}")),
+        });
         self.reload();
     }
 
@@ -513,13 +553,14 @@ impl<'a> Manager<'a> {
             return ControlFlow::Continue(());
         }
         let (session_id, block_id) = (self.session_id, self.block_id);
-        self.message = match paste::paste(self.store, self.rex, self.trace, &items, session_id, block_id, false) {
+        let error = match paste::paste(self.store, self.rex, self.trace, &items, session_id, block_id, false) {
             Ok(_) => return ControlFlow::Break(()),
             Err(PasteError::PasteFailed(e)) => format!("Paste failed: {e}"),
             Err(PasteError::HistoryFailed(e)) => {
                 format!("Pasted, but moving the annotations to history failed: {e}")
             }
         };
+        self.report(Err(error));
         self.reload();
         ControlFlow::Continue(())
     }
@@ -534,11 +575,11 @@ impl<'a> Manager<'a> {
             Part::Annotation(id) => Some(self.store.restore_from_history(&key.session_id, &[id], None)),
             _ => None,
         });
-        self.message = match restored {
-            None => "Pick a paste or an annotation to restore.".to_string(),
-            Some(Ok(count)) => format!("Restored {count} to pending."),
-            Some(Err(e)) => format!("Not restored: {e}"),
-        };
+        self.report(match restored {
+            None => Ok("Pick a paste or an annotation to restore.".to_string()),
+            Some(Ok(count)) => Ok(format!("Restored {count} to pending.")),
+            Some(Err(e)) => Err(format!("Not restored: {e}")),
+        });
         self.reload();
     }
 
@@ -554,10 +595,11 @@ impl<'a> Manager<'a> {
         let status_rows = message_rows(message, rest.width);
         let status = take_bottom(&mut rest, status_rows);
         draw_message(frame, status, message, style);
-        let help = wrap_items(&HELP, usize::from(rest.width.saturating_sub(2)));
-        let help_area = take_bottom(&mut rest, help.len() as u16);
-        for (line, row) in help.iter().zip(help_area.rows()) {
-            draw_line(frame, row, &format!(" {line}"), ACCENT);
+        self.draw_help(frame, &mut rest);
+        if matches!(self.mode, Mode::Errors { .. }) {
+            let title = take_top(&mut rest, 2);
+            self.draw_title(frame, title);
+            return self.draw_errors(frame, rest);
         }
         let preview = take_bottom(&mut rest, box_rows);
         self.draw_preview(frame, preview);
@@ -571,7 +613,57 @@ impl<'a> Manager<'a> {
         match &self.mode {
             Mode::Confirm(deletion) => (&deletion.question, WARNING),
             Mode::Edit(_) if self.message.is_empty() => ("Editing the comment: ⌘S save, Esc cancel", DIM),
+            Mode::Errors { .. } => ("Esc closes, ↑↓ scroll", DIM),
             _ => (&self.message, WARNING),
+        }
+    }
+
+    /// Draw the keys at the bottom of `rest`, after the number of errors if there are any.
+    fn draw_help(&self, frame: &mut Frame, rest: &mut Rect) {
+        let errors = match self.errors.len() {
+            0 => String::new(),
+            1 => "! 1 error".to_string(),
+            count => format!("! {count} errors"),
+        };
+        let mut items = HELP.to_vec();
+        if !errors.is_empty() {
+            items.insert(0, &errors);
+        }
+        let help = wrap_items(&items, usize::from(rest.width.saturating_sub(2)));
+        let area = take_bottom(rest, help.len() as u16);
+        for (line, row) in help.iter().zip(area.rows()) {
+            // Only the first line starts with the errors.
+            let (errors, keys) = match line.strip_prefix(&errors) {
+                Some(keys) => (errors.as_str(), keys),
+                None => ("", line.as_str()),
+            };
+            let line = Line::from(vec![
+                Span::raw(" "),
+                Span::styled(errors, WARNING.bold()),
+                Span::styled(keys, ACCENT),
+            ]);
+            frame.render_widget(line, row);
+        }
+    }
+
+    /// Draw every error in a box, each with its time before it.
+    fn draw_errors(&mut self, frame: &mut Frame, area: Rect) {
+        let Mode::Errors { scroll } = &mut self.mode else {
+            return;
+        };
+        let inside = draw_box(frame, area, "Errors", WARNING.bold());
+        let mut rows = Vec::new();
+        for error in &self.errors {
+            let mut start = format!("{}  ", short_time_now_with_seconds(&error.at));
+            let indent = start.chars().count();
+            for line in wrap(&error.text, usize::from(inside.width).saturating_sub(indent)) {
+                rows.push(format!("{start}{line}"));
+                start = " ".repeat(indent);
+            }
+        }
+        *scroll = (*scroll).min(rows.len().saturating_sub(usize::from(inside.height)));
+        for (row, row_area) in rows[*scroll..].iter().zip(inside.rows()) {
+            draw_line(frame, row_area, row.trim_end(), Style::new());
         }
     }
 
@@ -684,6 +776,25 @@ impl<'a> Manager<'a> {
         let title = format!("Preview: {} · {block} · {}", annotation.id, node.detail);
         let inside = draw_box(frame, area, &title, ACCENT);
         draw_annotation(frame, inside, annotation);
+    }
+}
+
+/// The key, if it is pressed alone or with Shift.
+fn plain_key(key: KeyEvent) -> Option<KeyCode> {
+    let is_plain = key.modifiers.difference(KeyModifiers::SHIFT).is_empty();
+    is_plain.then_some(key.code)
+}
+
+/// How many rows a key moves by: down if positive, up if negative. None if it doesn't move.
+fn rows_to_move(code: KeyCode) -> Option<isize> {
+    match code {
+        KeyCode::Down | KeyCode::Char('j') => Some(1),
+        KeyCode::Up | KeyCode::Char('k') => Some(-1),
+        KeyCode::PageDown => Some(PAGE),
+        KeyCode::PageUp => Some(-PAGE),
+        KeyCode::Home | KeyCode::Char('g') => Some(isize::MIN),
+        KeyCode::End | KeyCode::Char('G') => Some(isize::MAX),
+        _ => None,
     }
 }
 

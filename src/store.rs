@@ -170,6 +170,7 @@ pub enum StoreError {
     BadJson { path: PathBuf, source: serde_json::Error },
     NotAStoreFile { path: PathBuf, source: serde_json::Error },
     BadVersion { path: PathBuf, found: Value },
+    NoSessionId { path: PathBuf },
     NoBlockId,
 }
 
@@ -199,6 +200,7 @@ impl fmt::Display for StoreError {
             StoreError::BadVersion { path, found } => {
                 write!(f, "{} has version {found}, expected {VERSION}", path.display())
             }
+            StoreError::NoSessionId { path } => write!(f, "{} has no session ID", path.display()),
             StoreError::NoBlockId => write!(f, "block id is required"),
         }
     }
@@ -215,6 +217,13 @@ impl std::error::Error for StoreError {
 }
 
 pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// The session files that could be read, and why the others couldn't.
+#[derive(Debug, Default)]
+pub struct LoadedDocs {
+    pub docs: Vec<SessionDoc>,
+    pub errors: Vec<StoreError>,
+}
 
 fn io_err(path: &Path) -> impl FnOnce(io::Error) -> StoreError + '_ {
     move |source| StoreError::Io {
@@ -310,6 +319,38 @@ pub fn doc_to_json(doc: &SessionDoc) -> String {
     text
 }
 
+/// A session file's JSON, if its version is right. None if there is no file.
+fn read_json(path: &Path) -> Result<Option<Value>> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(io_err(path)(e)),
+    };
+    let path = path.to_path_buf();
+    let value: Value = match serde_json::from_str(&text) {
+        Ok(value) => value,
+        Err(source) => return Err(StoreError::BadJson { path, source }),
+    };
+    let version = value.get("version").cloned().unwrap_or(Value::Null);
+    if version != VERSION {
+        return Err(StoreError::BadVersion { path, found: version });
+    }
+    Ok(Some(value))
+}
+
+/// The ID in a session file. None if there is no file.
+fn session_id_in(path: &Path) -> Result<Option<String>> {
+    let Some(value) = read_json(path)? else {
+        return Ok(None);
+    };
+    match value["session"]["id"].as_str() {
+        Some(id) if !id.is_empty() => Ok(Some(id.to_string())),
+        _ => Err(StoreError::NoSessionId {
+            path: path.to_path_buf(),
+        }),
+    }
+}
+
 type Clock = Box<dyn Fn() -> String + Send + Sync>;
 
 pub struct Store {
@@ -379,23 +420,11 @@ impl Store {
 
     fn read_file(&self, session_id: &str) -> Result<SessionDoc> {
         let path = self.session_file_path(session_id);
-        let text = match fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(SessionDoc::empty(session_id)),
-            Err(e) => return Err(io_err(&path)(e)),
+        let Some(value) = read_json(&path)? else {
+            return Ok(SessionDoc::empty(session_id));
         };
-        let value: Value = serde_json::from_str(&text).map_err(|source| StoreError::BadJson {
-            path: path.clone(),
-            source,
-        })?;
-        let version = value.get("version").cloned().unwrap_or(Value::Null);
-        if version != VERSION {
-            return Err(StoreError::BadVersion { path, found: version });
-        }
-        let mut doc: SessionDoc = serde_json::from_value(value).map_err(|source| StoreError::NotAStoreFile {
-            path: path.clone(),
-            source,
-        })?;
+        let mut doc: SessionDoc =
+            serde_json::from_value(value).map_err(|source| StoreError::NotAStoreFile { path, source })?;
         if doc.session.id.is_empty() {
             doc.session.id = session_id.to_string();
         }
@@ -434,47 +463,44 @@ impl Store {
         self.read_file(session_id)
     }
 
-    /// Every file name in the store folder, sorted; empty if the folder can't be listed.
-    fn file_names(&self) -> Vec<String> {
-        let Ok(entries) = fs::read_dir(&self.dir) else {
-            return Vec::new();
+    /// Every file name in the store folder, sorted; empty if there is no folder yet.
+    fn file_names(&self) -> Result<Vec<String>> {
+        let entries = match fs::read_dir(&self.dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(io_err(&self.dir)(e)),
         };
         let mut names: Vec<String> = entries.filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
         names.sort();
-        names
+        Ok(names)
     }
 
-    /// Session IDs that have a store file, from the files' contents, in file-name order.
-    /// Files that can't be read are skipped.
-    pub fn session_ids(&self) -> Vec<String> {
-        self.session_ids_in(&self.file_names())
+    /// Load every session file. Also deletes temp files that writers left behind when they
+    /// died before renaming them.
+    pub fn load_all(&self) -> LoadedDocs {
+        let mut loaded = LoadedDocs::default();
+        let names = self.file_names().unwrap_or_else(|e| {
+            loaded.errors.push(e);
+            Vec::new()
+        });
+        for name in names.iter().filter(|n| n.ends_with(".json") && !n.starts_with('.')) {
+            match self.load_named(name, &names) {
+                Ok(doc) => loaded.docs.extend(doc),
+                Err(e) => loaded.errors.push(e),
+            }
+        }
+        loaded
     }
 
-    fn session_ids_in(&self, names: &[String]) -> Vec<String> {
-        names
-            .iter()
-            .filter(|n| n.ends_with(".json") && !n.starts_with('.'))
-            .filter_map(|name| {
-                let text = fs::read_to_string(self.dir.join(name)).ok()?;
-                let value: Value = serde_json::from_str(&text).ok()?;
-                let id = value.get("session")?.get("id")?.as_str()?;
-                (!id.is_empty()).then(|| id.to_string())
-            })
-            .collect()
-    }
-
-    /// Every session's document, skipping files that can't be loaded. Also deletes temp
-    /// files that writers left behind when they died before renaming them.
-    pub fn load_all(&self) -> Vec<SessionDoc> {
-        let names = self.file_names();
-        self.session_ids_in(&names)
-            .iter()
-            .filter_map(|id| {
-                let _lock = self.lock_session(id).ok()?;
-                self.remove_dead_temps(id, &names);
-                self.read_file(id).ok()
-            })
-            .collect()
+    /// Load the session whose file is called `name`, one of the folder's `names`. None if the
+    /// file is gone by now.
+    fn load_named(&self, name: &str, names: &[String]) -> Result<Option<SessionDoc>> {
+        let Some(session_id) = session_id_in(&self.dir.join(name))? else {
+            return Ok(None);
+        };
+        let _lock = self.lock_session(&session_id)?;
+        self.remove_dead_temps(&session_id, names);
+        self.read_file(&session_id).map(Some)
     }
 
     /// Call with the session's lock held. Every live writer of the session holds the same

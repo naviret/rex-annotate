@@ -97,3 +97,39 @@ def fake_rex(tmp_path, monkeypatch):
             return [json.loads(line) for line in log.read_text().splitlines()]
 
     return Fake
+
+
+@pytest.fixture
+def clipboard(tmp_path):
+    """The file that the stand-in clipboard tools read and write."""
+    text = tmp_path / "clipboard.txt"
+    text.write_text("", encoding="utf-8")
+    read, write = f"exec /bin/cat '{text}'", f"exec /bin/cat > '{text}'"
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name, script in [("pbpaste", read), ("pbcopy", write), ("xclip", f'case "$*" in *-o*) {read};; esac\n{write}')]:
+        (tools / name).write_text(f"#!/bin/sh\n{script}\n")
+        (tools / name).chmod(0o755)
+        # macOS checks a new program on its first run, which can outlast the window's limit on a busy Mac.
+        subprocess.run([tools / name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=True)
+    return text
+
+
+@pytest.fixture
+def open_terminal_window(tmp_path, rust_bin, fake_rex, clipboard):
+    """Opens a window of the Rust binary for BLOCK in a pseudo-terminal: the command and its extra
+    arguments. It gets the stand-in rex and clipboard tools and a store of its own."""
+    from pty_window import Window
+
+    windows = []
+
+    def open_(command, *args):
+        env = {"PATH": str(tmp_path / "tools"), "HOME": str(tmp_path), "TERM": "xterm-256color",
+               **{name: os.environ[name] for name in ("REX_ANNOTATE_REX", "FAKE_REX_LOG", "FAKE_REX_DATA")}}
+        windows.append(Window([rust_bin, "--data-dir", str(tmp_path / "data"), command,
+                               "--session", SESSION, "--block", BLOCK, *args], env))
+        return windows[-1]
+
+    yield open_
+    for window in windows:
+        window.close()

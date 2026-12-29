@@ -3,23 +3,22 @@
 use std::io;
 
 use ratatui::Frame;
-use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::Event;
 use ratatui::layout::Rect;
-use ratatui::style::{Style, Stylize};
+use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Paragraph, Wrap};
 
 use crate::clipboard::{self, ClipboardError};
-use crate::collapse::{CollapsedLine, collapse};
+use crate::collapse::collapse;
 use crate::comment_box::CommentBox;
-use crate::draw::{ACCENT, DIM, WARNING, draw_line, draw_rule, fit, take_bottom, take_top};
+use crate::draw::{
+    ACCENT, DIM, WARNING, draw_line, draw_message, draw_rule, draw_selection_line, fit, message_rows, take_bottom,
+    take_top,
+};
 use crate::names;
 use crate::store::{self, JsonObject, Session, Store};
-use crate::terminal::Screen;
+use crate::terminal::{Screen, is_cancel, is_control};
 use crate::trace::Trace;
-
-/// The most rows a long message takes.
-const MAX_MESSAGE_ROWS: u16 = 5;
 
 /// Open the window on the selection in the clipboard, and save an annotation or cancel.
 /// `find_records` gives the session and block records.
@@ -151,8 +150,7 @@ impl AnnotateWindow {
         let mut rest = frame.area();
         let selection_rows = usize::from(rest.height.saturating_sub(9) / 2).max(3);
 
-        let status_rows = self.status_rows(rest.width);
-        let status = take_bottom(&mut rest, status_rows);
+        let status = take_bottom(&mut rest, message_rows(&self.message, frame.area().width));
         let keys = take_bottom(&mut rest, 1);
         let title = take_top(&mut rest, 2);
         let footer_rule = take_bottom(&mut rest, 1);
@@ -201,50 +199,20 @@ impl AnnotateWindow {
             }
         } else {
             for line in collapse(&self.selection, max_rows) {
-                let row = take_top(rest, 1);
-                let style = match line {
-                    CollapsedLine::Text(_) => Style::new(),
-                    CollapsedLine::Hidden(_) => WARNING,
-                };
-                let text = fit(&line.to_string(), row.width.saturating_sub(2));
-                let bar = Span::styled("┃ ", DIM);
-                frame.render_widget(Line::from(vec![bar, Span::styled(text, style)]), row);
+                draw_selection_line(frame, take_top(rest, 1), line);
             }
         }
         take_top(rest, 1);
     }
 
-    fn status_rows(&self, width: u16) -> u16 {
-        let columns = Span::raw(&self.message).width();
-        if columns < usize::from(width) {
-            return 1;
-        }
-        // One more, because rows that end between words aren't full.
-        let rows = columns / usize::from(width.max(1)) + 2;
-        u16::try_from(rows).unwrap_or(u16::MAX).min(MAX_MESSAGE_ROWS)
-    }
-
     fn draw_status(&self, frame: &mut Frame, area: Rect) {
         if self.message.is_empty() {
             let count = format!(" {} pending in this session", self.pending_count);
-            return draw_line(frame, area, &count, DIM);
+            draw_line(frame, area, &count, DIM);
+        } else {
+            draw_message(frame, area, &self.message, WARNING);
         }
-        let indented = Rect {
-            x: area.x + area.width.min(1),
-            width: area.width.saturating_sub(1),
-            ..area
-        };
-        let message = Paragraph::new(self.message.as_str()).style(WARNING);
-        frame.render_widget(message.wrap(Wrap { trim: true }), indented);
     }
-}
-
-fn is_cancel(key: KeyEvent) -> bool {
-    key.code == KeyCode::Esc || is_control(key, 'c')
-}
-
-fn is_control(key: KeyEvent, letter: char) -> bool {
-    key.code == KeyCode::Char(letter) && key.modifiers == KeyModifiers::CONTROL
 }
 
 #[cfg(test)]

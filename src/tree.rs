@@ -28,6 +28,20 @@ pub struct NodeKey {
     pub part: Part,
 }
 
+impl NodeKey {
+    fn new(doc: &SessionDoc, part: Part) -> NodeKey {
+        NodeKey {
+            session_id: doc.session.id.clone(),
+            part,
+        }
+    }
+
+    /// The key of an annotation's node.
+    pub fn for_annotation((doc, annotation): Item) -> NodeKey {
+        NodeKey::new(doc, Part::Annotation(annotation.id.clone()))
+    }
+}
+
 /// The part of a session a node stands for, by its ID.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Part {
@@ -85,13 +99,13 @@ pub struct Row<'tree, 'docs> {
 }
 
 /// The session nodes of a tab: the current session, then open ones, then closed ones, each
-/// by latest activity. `live` has the open sessions' labels by ID; without it no session
+/// by latest activity. `open_sessions` has the open sessions' labels by ID; without it no session
 /// counts as closed. Sessions without annotations to show are left out.
 pub fn build<'docs>(
     docs: &'docs [SessionDoc],
     tab: Tab,
     current_session_id: &str,
-    live: Option<&HashMap<String, String>>,
+    open_sessions: Option<&HashMap<String, String>>,
 ) -> Vec<Node<'docs>> {
     let mut sessions = Vec::new();
     for doc in docs {
@@ -104,11 +118,11 @@ pub fn build<'docs>(
         }
         let id = &doc.session.id;
         let is_current = id == current_session_id;
-        let is_closed = live.is_some_and(|live| !live.contains_key(id));
+        let is_closed = open_sessions.is_some_and(|open| !open.contains_key(id));
         let node = Node {
-            key: key(doc, Part::Session),
+            key: NodeKey::new(doc, Part::Session),
             kind: NodeKind::Session { is_current, is_closed },
-            label: session_label(doc, live, is_closed),
+            label: session_label(doc, open_sessions, is_closed),
             detail: String::new(),
             children,
             items,
@@ -151,7 +165,7 @@ fn pending_nodes<'docs>(doc: &'docs SessionDoc) -> Vec<Node<'docs>> {
     windows
         .into_iter()
         .map(|(id, items)| Node {
-            key: key(doc, Part::Window(id)),
+            key: NodeKey::new(doc, Part::Window(id)),
             kind: NodeKind::Window,
             label: names::window_name(latest_info(&items)),
             detail: String::new(),
@@ -169,7 +183,7 @@ fn block_nodes<'docs>(doc: &'docs SessionDoc, items: Vec<Item<'docs>>) -> Vec<No
         .map(|(id, items)| {
             let block = block_info(doc, id);
             Node {
-                key: key(doc, Part::Block(id.to_string())),
+                key: NodeKey::new(doc, Part::Block(id.to_string())),
                 kind: NodeKind::Block,
                 label: names::block_name(block, id),
                 detail: names::tilde(text(block, "cwd"), &home.to_string_lossy()),
@@ -189,7 +203,7 @@ fn history_nodes(doc: &SessionDoc) -> Vec<Node<'_>> {
             continue;
         }
         nodes.push(Node {
-            key: key(doc, Part::AnnotationHistory(entry.id.clone())),
+            key: NodeKey::new(doc, Part::AnnotationHistory(entry.id.clone())),
             kind: NodeKind::AnnotationHistory(entry),
             label: annotation_history_label(entry),
             detail: String::new(),
@@ -204,7 +218,7 @@ fn annotation_nodes<'docs>(items: &[Item<'docs>]) -> Vec<Node<'docs>> {
     items
         .iter()
         .map(|&(doc, annotation)| Node {
-            key: key(doc, Part::Annotation(annotation.id.clone())),
+            key: NodeKey::for_annotation((doc, annotation)),
             kind: NodeKind::Annotation(annotation),
             label: first_lines(annotation, usize::MAX),
             detail: short_time_now(&annotation.captured_at),
@@ -214,19 +228,12 @@ fn annotation_nodes<'docs>(items: &[Item<'docs>]) -> Vec<Node<'docs>> {
         .collect()
 }
 
-fn key(doc: &SessionDoc, part: Part) -> NodeKey {
-    NodeKey {
-        session_id: doc.session.id.clone(),
-        part,
-    }
-}
-
 /// The session's label in Rex now, else its stored name.
-fn session_label(doc: &SessionDoc, live: Option<&HashMap<String, String>>, is_closed: bool) -> String {
-    let live_label = live
-        .and_then(|live| live.get(&doc.session.id))
+fn session_label(doc: &SessionDoc, open_sessions: Option<&HashMap<String, String>>, is_closed: bool) -> String {
+    let current_label = open_sessions
+        .and_then(|open| open.get(&doc.session.id))
         .map(|label| label.trim());
-    let name = match live_label {
+    let name = match current_label {
         Some(label) if !label.is_empty() => label.to_string(),
         _ => names::session_name(&doc.session),
     };
@@ -251,7 +258,8 @@ fn last_activity(doc: &SessionDoc) -> Option<Timestamp> {
     captured.chain(pasted).filter_map(|time| store::moment(time)).max()
 }
 
-fn block_info<'docs>(doc: &'docs SessionDoc, block_id: &str) -> Option<&'docs JsonObject> {
+/// What is known of a block, from its session's file.
+pub fn block_info<'docs>(doc: &'docs SessionDoc, block_id: &str) -> Option<&'docs JsonObject> {
     doc.blocks.get(block_id).and_then(Value::as_object)
 }
 

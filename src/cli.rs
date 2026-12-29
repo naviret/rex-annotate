@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::annotate;
 use crate::collapse::first_lines;
+use crate::manager;
 use crate::markdown;
 use crate::names;
 use crate::paste::{self, PasteError};
@@ -322,7 +323,7 @@ fn usage_error(e: &clap::Error, io: &mut Io) -> u8 {
 fn run_command(cmd: &Cmd, store: &Store, env: Env, trace: &Trace, io: &mut Io) -> Result<u8> {
     match cmd {
         Cmd::Annotate(args) => annotate(args, store, env, trace),
-        Cmd::Manager(_) => not_ported("manager", io),
+        Cmd::Manager(args) => manager(args, store, env, trace),
         Cmd::Paste(args) => paste(args, store, &open_rex(env, trace), trace, io),
         Cmd::Add(args) => add(args, store, env, trace, io),
         Cmd::List(args) => list(args, store, io),
@@ -362,14 +363,6 @@ fn print_line(io: &mut Io, line: impl fmt::Display) -> Result<u8> {
     Ok(0)
 }
 
-fn not_ported(name: &str, io: &mut Io) -> Result<u8> {
-    writeln!(
-        io.err,
-        "rex-annotate: {name} is not ported to Rust yet; use bin/rex-annotate"
-    )?;
-    Ok(2)
-}
-
 fn annotate(args: &AnnotateArgs, store: &Store, env: Env, trace: &Trace) -> Result<u8> {
     let (session_id, block_id) = (&args.block.session, &args.block.id);
     let find_records = || match args.context.as_ref().filter(|given| !given.is_empty()) {
@@ -381,6 +374,12 @@ fn annotate(args: &AnnotateArgs, store: &Store, env: Env, trace: &Trace) -> Resu
         None => open_rex(env, trace).context(session_id, block_id),
     };
     annotate::run(store, trace, find_records)?;
+    Ok(0)
+}
+
+fn manager(args: &BlockRef, store: &Store, env: Env, trace: &Trace) -> Result<u8> {
+    let rex = open_rex(env, trace);
+    manager::run(store, &rex, trace, &args.session, &args.id)?;
     Ok(0)
 }
 

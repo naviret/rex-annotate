@@ -1,0 +1,891 @@
+use std::cell::RefCell;
+use std::fs;
+use std::rc::Rc;
+use std::sync::LazyLock;
+
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::buffer::{Buffer, CellWidth};
+use ratatui::style::{Color, Modifier};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+use super::*;
+use crate::clipboard::ClipboardError;
+use crate::rex::tests::StandInRex;
+
+const SESSION: &str = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e";
+const OTHER_SESSION: &str = "session:01a25b89-0000-75d4-b01a-0000000000aa";
+const BLOCK: &str = "block:01a25b89-ba6c-7789-a541-dce7b2190cc8";
+const MARK_FIRST: &str = "Mark annotations with space first.";
+
+static NO_TRACE: LazyLock<Trace> = LazyLock::new(|| Trace::setup("/nonexistent".as_ref(), "manager", |_| None));
+
+type WriteClipboard = Box<dyn Fn(&str) -> clipboard::Result<&'static str>>;
+
+/// A store with two sessions, a stand-in Rex, and a clipboard that keeps what is copied.
+struct Setup {
+    _dir: TempDir,
+    store: Store,
+    stand_in: StandInRex,
+    rex: Rex<'static>,
+    copied: Rc<RefCell<Vec<String>>>,
+    write_clipboard: WriteClipboard,
+}
+
+impl Setup {
+    fn new() -> Setup {
+        Setup::with_rex("")
+    }
+
+    /// `before` is shell code the stand-in Rex runs before it answers.
+    fn with_rex(before: &str) -> Setup {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path());
+        let stand_in = StandInRex::new(before);
+        let copied = Rc::new(RefCell::new(Vec::new()));
+        let clipboard = Rc::clone(&copied);
+        let setup = Setup {
+            store,
+            rex: Rex::new(Some(stand_in.exe.clone()), &NO_TRACE),
+            stand_in,
+            copied,
+            write_clipboard: Box::new(move |text| {
+                clipboard.borrow_mut().push(text.to_string());
+                Ok("stand-in")
+            }),
+            _dir: dir,
+        };
+        // Text that isn't a time shows as it is, whatever the time zone and the day.
+        let annotation = |id: &str, block: &str, comment: &str| {
+            json!({"id": id, "block": block, "captured_at": "14:46",
+                   "selection": format!("selection {id}\nmore\n"), "comment": comment})
+        };
+        let block = |label: &str, window: &str, index: u64| {
+            json!({"label": label, "cwd": "/srv/api",
+                   "window": {"id": format!("window:{window}"), "label": window, "index": index}})
+        };
+        setup.write(json!({
+            "version": 1,
+            "session": {"id": SESSION, "label": "gentle-marsh"},
+            "blocks": {BLOCK: block("claude", "api", 1), "block:logs": block("logs", "build", 2)},
+            "pending": [
+                annotation("a1", BLOCK, "why?"), annotation("a2", BLOCK, ""), annotation("a3", "block:logs", "slow"),
+            ],
+            "history": [{"id": "p6", "pasted_at": "13:00", "into": BLOCK, "into_name": "claude", "sent": true,
+                         "annotations": [annotation("a4", BLOCK, "old"), annotation("a5", BLOCK, "")]}],
+            "next_id": 7,
+        }));
+        setup.write(json!({
+            "version": 1,
+            "session": {"id": OTHER_SESSION, "label": "restless-atoll"},
+            "blocks": {},
+            "pending": [annotation("a1", "block:x", "elsewhere")],
+            "history": [],
+            "next_id": 2,
+        }));
+        setup
+    }
+
+    fn write(&self, doc: Value) {
+        let id = doc["session"]["id"].as_str().unwrap();
+        fs::write(self.store.session_file_path(id), doc.to_string()).unwrap();
+    }
+
+    /// Make the current session's file unreadable.
+    fn break_file(&self) {
+        fs::write(self.store.session_file_path(SESSION), "{\"version\": 2}").unwrap();
+    }
+
+    fn manager(&self) -> Manager<'_> {
+        Manager::new(
+            &self.store,
+            &self.rex,
+            &NO_TRACE,
+            &*self.write_clipboard,
+            SESSION,
+            BLOCK,
+        )
+    }
+
+    fn doc(&self) -> SessionDoc {
+        self.store.load(SESSION).unwrap()
+    }
+
+    fn pending(&self, session_id: &str) -> Vec<String> {
+        let doc = self.store.load(session_id).unwrap();
+        doc.pending.into_iter().map(|annotation| annotation.id).collect()
+    }
+}
+
+fn press(manager: &mut Manager, code: KeyCode, modifiers: KeyModifiers) -> ControlFlow<()> {
+    manager.handle_event(Event::Key(KeyEvent::new(code, modifiers)))
+}
+
+fn press_control(manager: &mut Manager, letter: char) -> ControlFlow<()> {
+    press(manager, KeyCode::Char(letter), KeyModifiers::CONTROL)
+}
+
+/// Press one key after another; none of them may close the window.
+fn keys(manager: &mut Manager, keys: &str) {
+    for key in keys.chars() {
+        let code = match key {
+            '\n' => KeyCode::Enter,
+            '\t' => KeyCode::Tab,
+            c => KeyCode::Char(c),
+        };
+        assert!(press(manager, code, KeyModifiers::NONE).is_continue(), "{key:?}");
+    }
+}
+
+/// Put the cursor on the first row whose label starts with `label`.
+fn go_to(manager: &mut Manager, label: &str) {
+    let sessions = manager.sessions();
+    let rows = tree::visible_rows(&sessions, &manager.folds);
+    let row = rows.iter().find(|row| row.node.label.starts_with(label));
+    let key = row.unwrap_or_else(|| panic!("no row {label:?}")).node.key.clone();
+    manager.cursor = Some(key);
+}
+
+fn at_cursor(manager: &Manager) -> String {
+    manager.node_at_cursor().map(|node| node.label).unwrap_or_default()
+}
+
+fn buffer(manager: &mut Manager, width: u16, height: u16) -> (Buffer, (u16, u16)) {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| manager.draw(frame)).unwrap();
+    let cursor = terminal.get_cursor_position().unwrap();
+    (terminal.backend().buffer().clone(), (cursor.x, cursor.y))
+}
+
+/// The window's rows, without trailing spaces.
+fn drawn(manager: &mut Manager, width: u16, height: u16) -> Vec<String> {
+    let (buffer, _) = buffer(manager, width, height);
+    let rows = (0..height).map(|y| {
+        let mut row = String::new();
+        let mut x = 0;
+        while x < width {
+            let symbol = buffer[(x, y)].symbol();
+            row.push_str(symbol);
+            x += symbol.cell_width().max(1);
+        }
+        row.trim_end().to_string()
+    });
+    rows.collect()
+}
+
+fn box_top(title: &str, width: usize) -> String {
+    let start = format!("╭─ {title} ");
+    format!("{start}{}╮", "─".repeat(width - 1 - start.chars().count()))
+}
+
+fn box_row(text: &str, width: usize) -> String {
+    format!("│ {text}{} │", " ".repeat(width - 4 - text.chars().count()))
+}
+
+fn box_bottom(width: usize) -> String {
+    format!("╰{}╯", "─".repeat(width - 2))
+}
+
+const HELP_ROWS: [&str; 2] = [
+    " e edit · y copy · c copy all · C copy+history · d delete · x delete marked",
+    " space mark · p paste marked · r restore · Tab history · q quit",
+];
+
+#[test]
+fn draws_the_tree_and_a_preview() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    keys(&mut manager, "jjj ");
+    let expected = [
+        " rex-annotate   Pending 4   History 2                                  1 marked",
+        "",
+        "▾ gentle-marsh  (3) ◐",
+        "  ▾ api  (2) ◐",
+        "    ▾ claude  /srv/api  (2) ◐",
+        "      ● a1              14:46  \"selection a1\"  - why?",
+        "        a2              14:46  \"selection a2\"",
+        "  ▾ build  (1)",
+        "    ▾ logs  /srv/api  (1)",
+        "        a3              14:46  \"selection a3\"  - slow",
+        "▸ restless-atoll  (1)",
+        "",
+        "",
+        &box_top("Preview: a1 · claude · 14:46", 80),
+        &box_row("┃ selection a1", 80),
+        &box_row("┃ more", 80),
+        &box_row("> why?", 80),
+        &box_row("", 80),
+        &box_row("", 80),
+        &box_row("", 80),
+        &box_row("", 80),
+        &box_row("", 80),
+        &box_row("", 80),
+        &box_row("", 80),
+        &box_bottom(80),
+        HELP_ROWS[0],
+        HELP_ROWS[1],
+        "",
+    ];
+    assert_eq!(drawn(&mut manager, 80, 28), expected);
+
+    // Without an annotation under the cursor there is no box, and the list stays in place.
+    keys(&mut manager, "k");
+    let rows = drawn(&mut manager, 80, 28);
+    assert_eq!(rows[..13], expected[..13]);
+    assert!(rows[13..25].iter().all(String::is_empty), "{rows:#?}");
+    assert_eq!(rows[25..], expected[25..]);
+}
+
+#[test]
+fn styles_show_the_cursor_the_marks_and_what_the_box_is_for() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    keys(&mut manager, "jjj ");
+    let (browsing, _) = buffer(&mut manager, 80, 28);
+    let is_reversed = |x, y| browsing[(x, y)].modifier.contains(Modifier::REVERSED);
+    assert!(is_reversed(0, 5) && is_reversed(79, 5) && !is_reversed(0, 6));
+    assert!(is_reversed(15, 0) && !is_reversed(28, 0));
+    assert_eq!(browsing[(6, 5)].fg, Color::Magenta);
+    assert_eq!(browsing[(0, 13)].fg, Color::Cyan);
+
+    keys(&mut manager, "e");
+    let (editing, _) = buffer(&mut manager, 80, 28);
+    assert_eq!(editing[(0, 13)].fg, Color::Yellow);
+    assert_eq!(editing[(3, 13)].fg, Color::Yellow);
+}
+
+#[test]
+fn draws_the_history() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    keys(&mut manager, "\t");
+    let rows = drawn(&mut manager, 80, 28);
+    let expected = [
+        "▾ gentle-marsh  (2)",
+        "  ▾ Pasted 13:00 → claude (pasted + Enter)  (2)",
+        "      a4              14:46  \"selection a4\"  - old",
+        "      a5              14:46  \"selection a5\"",
+        "",
+    ];
+    assert_eq!(rows[2..7], expected);
+    go_to(&mut manager, "\"selection a5");
+    assert_eq!(
+        drawn(&mut manager, 80, 28)[13],
+        box_top("Preview: a5 · claude · 14:46", 80)
+    );
+}
+
+#[test]
+fn draws_empty_tabs() {
+    let setup = Setup::new();
+    for id in [SESSION, OTHER_SESSION] {
+        fs::remove_file(setup.store.session_file_path(id)).unwrap();
+    }
+    let mut manager = setup.manager();
+    let hint = "Press ⌘A in a block to annotate a selection.";
+    assert_eq!(
+        drawn(&mut manager, 80, 24)[2],
+        format!("  No pending annotations.  {hint}")
+    );
+    for key in ["d", " ", "e", "y", "r", "l"] {
+        keys(&mut manager, key);
+        assert_eq!(manager.message, format!("Nothing here yet. {hint}"), "{key}");
+    }
+    for (key, message) in [("c", "Nothing to copy."), ("C", "Nothing to copy."), ("p", MARK_FIRST)] {
+        keys(&mut manager, key);
+        assert_eq!(manager.message, message, "{key}");
+    }
+    keys(&mut manager, "jkG");
+    keys(&mut manager, "\t");
+    assert_eq!(
+        drawn(&mut manager, 80, 24)[2],
+        format!("  No paste history yet.  {hint}")
+    );
+}
+
+#[test]
+fn a_narrow_window_shows_every_key() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    let rows = drawn(&mut manager, 40, 24);
+    for item in HELP {
+        assert!(rows.iter().any(|row| row.contains(item)), "no {item:?} in {rows:#?}");
+    }
+    assert!(rows[2].contains("gentle-marsh"), "{rows:#?}");
+}
+
+#[test]
+fn a_long_annotation_is_shortened_to_fit() {
+    let setup = Setup::new();
+    let mut doc = setup.doc();
+    let lines = |name: &str| (1..=20).map(|n| format!("{name} {n}\n")).collect::<String>();
+    doc.pending[0].selection = lines("selection");
+    doc.pending[0].comment = lines("comment");
+    setup.write(json!(doc));
+    let mut manager = setup.manager();
+    keys(&mut manager, "jjj");
+    let rows = drawn(&mut manager, 40, 26);
+    let texts: Vec<&str> = rows
+        .iter()
+        .filter(|row| row.starts_with('│'))
+        .map(|row| row.trim_matches(['│', ' ']))
+        .collect();
+    let expected = [
+        "┃ selection 1",
+        "┃ selection 2",
+        "┃ … +15 lines …",
+        "┃ selection 18",
+        "┃ selection 19",
+        "┃ selection 20",
+        "> comment 1",
+        "> … +18 lines …",
+        "> comment 20",
+    ];
+    assert_eq!(texts, expected);
+}
+
+#[test]
+fn the_list_scrolls_to_the_cursor() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    // Four rows are left for the list.
+    let listed = |manager: &mut Manager| {
+        let rows = drawn(manager, 80, 16);
+        assert_eq!(rows[6], "", "{rows:#?}");
+        let names = ["gentle", "api", "claude", "a1", "a2", "build", "logs", "a3", "restless"];
+        let name = |row: &String| {
+            let word = |name: &&&str| row.split_whitespace().any(|word| word.starts_with(**name));
+            (*names.iter().find(word).unwrap()).to_string()
+        };
+        rows[2..6].iter().map(name).collect::<Vec<_>>()
+    };
+    assert_eq!(listed(&mut manager), ["gentle", "api", "claude", "a1"]);
+    keys(&mut manager, "jjjj");
+    assert_eq!(listed(&mut manager), ["api", "claude", "a1", "a2"]);
+    keys(&mut manager, "k");
+    assert_eq!(listed(&mut manager), ["api", "claude", "a1", "a2"]);
+    keys(&mut manager, "G");
+    assert_eq!(listed(&mut manager), ["build", "logs", "a3", "restless"]);
+    keys(&mut manager, "g");
+    assert_eq!(listed(&mut manager), ["gentle", "api", "claude", "a1"]);
+}
+
+#[test]
+fn any_size_draws() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    let message = "Not saved: a message long enough for more than one row";
+    for start in ["jjj ", "k", "e", "", "\t"] {
+        keys(&mut manager, start);
+        manager.message = message.to_string();
+        for width in 0..16 {
+            for height in 0..20 {
+                buffer(&mut manager, width, height);
+            }
+        }
+        buffer(&mut manager, 300, 100);
+        if matches!(manager.mode, Mode::Edit(_)) {
+            assert!(press(&mut manager, KeyCode::Esc, KeyModifiers::NONE).is_continue());
+        }
+    }
+}
+
+#[test]
+fn wraps_the_keys_to_the_width() {
+    assert_eq!(wrap_items(&["a b", "c", "d"], 7), ["a b · c", "d"]);
+    assert_eq!(wrap_items(&["a", "bb", "c"], 1), ["a", "bb", "c"]);
+}
+
+#[test]
+fn moves_the_cursor() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    assert_eq!(at_cursor(&manager), "gentle-marsh");
+    let cases = [
+        (KeyCode::Down, "api"),
+        (KeyCode::Char('j'), "claude"),
+        (KeyCode::Up, "api"),
+        (KeyCode::Char('k'), "gentle-marsh"),
+        (KeyCode::Up, "gentle-marsh"),
+        (KeyCode::PageDown, "restless-atoll"),
+        (KeyCode::Down, "restless-atoll"),
+        (KeyCode::PageUp, "gentle-marsh"),
+        (KeyCode::End, "restless-atoll"),
+        (KeyCode::Home, "gentle-marsh"),
+    ];
+    for (code, label) in cases {
+        assert!(press(&mut manager, code, KeyModifiers::NONE).is_continue());
+        assert_eq!(at_cursor(&manager), label, "{code:?}");
+    }
+    assert!(press(&mut manager, KeyCode::Char('G'), KeyModifiers::SHIFT).is_continue());
+    assert_eq!(at_cursor(&manager), "restless-atoll");
+}
+
+#[test]
+fn folds_and_goes_to_the_parent() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    go_to(&mut manager, "\"selection a2");
+    keys(&mut manager, "h");
+    assert_eq!(at_cursor(&manager), "claude");
+    keys(&mut manager, "h");
+    assert_eq!((at_cursor(&manager), manager.row_keys().len()), ("claude".into(), 7));
+    keys(&mut manager, "h");
+    assert_eq!(at_cursor(&manager), "api");
+    keys(&mut manager, "jl");
+    assert_eq!((at_cursor(&manager), manager.row_keys().len()), ("claude".into(), 9));
+    for key in ["\n", "e"] {
+        keys(&mut manager, key);
+        assert_eq!(manager.row_keys().len(), 7);
+        keys(&mut manager, key);
+        assert_eq!(manager.row_keys().len(), 9);
+    }
+    keys(&mut manager, "gh");
+    assert_eq!(manager.row_keys().len(), 2);
+    keys(&mut manager, "h");
+    assert_eq!(at_cursor(&manager), "gentle-marsh");
+}
+
+#[test]
+fn a_parent_is_not_one_of_the_rows_already_left() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    go_to(&mut manager, "build");
+    keys(&mut manager, "hh");
+    assert_eq!(at_cursor(&manager), "gentle-marsh");
+}
+
+#[test]
+fn q_esc_and_ctrl_c_quit() {
+    let setup = Setup::new();
+    for (code, modifiers) in [
+        (KeyCode::Char('q'), KeyModifiers::NONE),
+        (KeyCode::Esc, KeyModifiers::NONE),
+        (KeyCode::Char('c'), KeyModifiers::CONTROL),
+    ] {
+        assert!(press(&mut setup.manager(), code, modifiers).is_break());
+    }
+}
+
+#[test]
+fn keys_with_control_or_option_and_pastes_do_nothing() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    go_to(&mut manager, "\"selection a1");
+    for letter in ['d', 'x', 'q', 'p', 'C'] {
+        for modifiers in [KeyModifiers::CONTROL, KeyModifiers::ALT] {
+            assert!(press(&mut manager, KeyCode::Char(letter), modifiers).is_continue());
+        }
+    }
+    assert!(manager.handle_event(Event::Paste("dddq".to_string())).is_continue());
+    assert_eq!(setup.pending(SESSION), ["a1", "a2", "a3"]);
+    assert!(setup.stand_in.calls().is_empty());
+}
+
+#[test]
+fn sessions_are_closed_only_when_rex_says_so() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    manager.set_open_sessions(None);
+    assert_eq!(drawn(&mut manager, 80, 28)[10], "▸ restless-atoll  (1)");
+    let open_sessions = HashMap::from([(SESSION.to_string(), "renamed".to_string())]);
+    manager.set_open_sessions(Some(open_sessions));
+    let rows = drawn(&mut manager, 80, 28);
+    assert_eq!(rows[2], "▾ renamed  (3)");
+    assert_eq!(rows[10], "▸ restless-atoll  (closed)  (1)");
+}
+
+#[test]
+fn edits_a_comment() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    go_to(&mut manager, "\"selection a1");
+    keys(&mut manager, "e");
+    keys(&mut manager, " q");
+    assert!(
+        manager
+            .handle_event(Event::Paste("\nline 2\n".to_string()))
+            .is_continue()
+    );
+    let rows = drawn(&mut manager, 80, 28);
+    assert_eq!(rows[13], box_top("Edit comment: a1", 80));
+    assert_eq!(rows[14..16], [box_row("why? q", 80), box_row("line 2", 80)]);
+    assert_eq!(rows[27], " Editing the comment: ⌘S save, Esc cancel");
+    assert_eq!(buffer(&mut manager, 80, 28).1, (2, 16));
+
+    assert!(press_control(&mut manager, 's').is_continue());
+    assert_eq!(manager.message, "Saved.");
+    let doc = setup.doc();
+    assert_eq!(doc.pending[0].comment, "why? q\nline 2");
+    assert!(doc.pending[0].edited_at.is_some());
+    assert_eq!(at_cursor(&manager), "\"selection a1\"  - why? q");
+}
+
+#[test]
+fn undo_stops_at_the_saved_comment() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    go_to(&mut manager, "\"selection a1");
+    keys(&mut manager, "\n!");
+    for _ in 0..3 {
+        assert!(press_control(&mut manager, 'z').is_continue());
+    }
+    assert_eq!(drawn(&mut manager, 80, 28)[14], box_row("why?", 80));
+}
+
+#[test]
+fn esc_and_ctrl_c_cancel_an_edit() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    go_to(&mut manager, "\"selection a1");
+    for cancel in [
+        KeyEvent::from(KeyCode::Esc),
+        KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+    ] {
+        keys(&mut manager, "e!");
+        assert!(manager.handle_event(Event::Key(cancel)).is_continue());
+        assert_eq!(manager.message, "Edit cancelled.");
+        assert_eq!(setup.doc().pending[0].comment, "why?");
+    }
+}
+
+#[test]
+fn a_failed_save_keeps_the_edit() {
+    let setup = Setup::new();
+    let doc = setup.doc();
+    let mut manager = setup.manager();
+    go_to(&mut manager, "\"selection a1");
+    keys(&mut manager, "e!");
+    setup.break_file();
+    assert!(press_control(&mut manager, 's').is_continue());
+    let rows = drawn(&mut manager, 80, 28).join("\n");
+    assert!(
+        rows.contains(" Not saved:") && rows.contains("has version 2, expected 1"),
+        "{rows}"
+    );
+    assert!(rows.contains("Edit comment: a1") && rows.contains("│ why?!"), "{rows}");
+
+    setup.write(json!(doc));
+    assert!(press_control(&mut manager, 's').is_continue());
+    assert_eq!(manager.message, "Saved.");
+    assert_eq!(setup.doc().pending[0].comment, "why?!");
+}
+
+#[test]
+fn an_edit_of_an_annotation_that_is_gone_is_not_saved() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    go_to(&mut manager, "\"selection a1");
+    keys(&mut manager, "e!");
+    setup.store.delete_annotations(SESSION, &["a1"]).unwrap();
+    assert!(press_control(&mut manager, 's').is_continue());
+    assert_eq!(manager.message, "Not saved: a1 is no longer pending.");
+    assert!(drawn(&mut manager, 80, 28)[14].starts_with("│ why?!"));
+    assert_eq!(setup.pending(SESSION), ["a2", "a3"]);
+}
+
+#[test]
+fn space_marks_and_unmarks() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    let marks = |manager: &Manager| {
+        let mut ids: Vec<String> = manager
+            .marked_items()
+            .iter()
+            .map(|(_, annotation)| annotation.id.clone())
+            .collect();
+        ids.sort();
+        ids
+    };
+    go_to(&mut manager, "\"selection a1");
+    keys(&mut manager, " ");
+    assert_eq!(marks(&manager), ["a1"]);
+    assert!(at_cursor(&manager).starts_with("\"selection a1"));
+    // A group with some marked gets the rest marked, then all unmarked.
+    go_to(&mut manager, "api");
+    keys(&mut manager, " ");
+    assert_eq!(marks(&manager), ["a1", "a2"]);
+    let rows = drawn(&mut manager, 80, 28);
+    assert_eq!(
+        rows[2..5],
+        [
+            "▾ gentle-marsh  (3) ◐",
+            "  ▾ api  (2) ●",
+            "    ▾ claude  /srv/api  (2) ●"
+        ]
+    );
+    keys(&mut manager, " ");
+    assert!(marks(&manager).is_empty());
+    keys(&mut manager, "\t ");
+    assert_eq!(manager.message, "Marks are for pending annotations.");
+}
+
+#[test]
+fn marks_go_away_with_their_annotations() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    keys(&mut manager, "g ");
+    go_to(&mut manager, "\"selection a1");
+    keys(&mut manager, "d");
+    assert_eq!(manager.marks.len(), 2);
+    keys(&mut manager, "C");
+    assert!(manager.marks.is_empty());
+    keys(&mut manager, "\tr");
+    go_to(&mut manager, "Pasted");
+    keys(&mut manager, "r\t");
+    assert!(manager.marks.is_empty());
+}
+
+#[test]
+fn d_deletes_an_annotation_at_once() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    keys(&mut manager, "G ");
+    go_to(&mut manager, "\"selection a1");
+    keys(&mut manager, "d");
+    assert_eq!(manager.message, "Deleted 1 annotation.");
+    assert_eq!(setup.pending(SESSION), ["a2", "a3"]);
+    assert_eq!(at_cursor(&manager), "\"selection a2\"");
+    // The last one of its block takes the block with it.
+    keys(&mut manager, "d");
+    assert_eq!(at_cursor(&manager), "build");
+    // An annotation with the same ID in another session, marked, stays.
+    assert_eq!(setup.pending(OTHER_SESSION), ["a1"]);
+    assert_eq!(manager.marks.len(), 1);
+}
+
+#[test]
+fn d_on_a_group_deletes_what_it_counted() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    for (label, count) in [("gentle-marsh", 3), ("api", 2), ("claude", 2)] {
+        go_to(&mut manager, label);
+        keys(&mut manager, "d");
+        let rows = drawn(&mut manager, 80, 28);
+        assert_eq!(rows[27], format!(" Delete {count} annotations in {label}? y/n"));
+        keys(&mut manager, "n");
+        assert_eq!(manager.message, "Cancelled.");
+    }
+    go_to(&mut manager, "claude");
+    keys(&mut manager, "d");
+    let block = json!({"id": BLOCK});
+    let block = block.as_object().unwrap();
+    setup.store.add_annotation(SESSION, block, "new", "", None).unwrap();
+    // A resize or a paste is no answer.
+    assert!(manager.handle_event(Event::Resize(80, 24)).is_continue());
+    assert!(manager.handle_event(Event::Paste("y".to_string())).is_continue());
+    assert_eq!(setup.pending(SESSION), ["a1", "a2", "a3", "a7"]);
+    keys(&mut manager, "y");
+    assert_eq!(manager.message, "Deleted 2 annotations.");
+    assert_eq!(setup.pending(SESSION), ["a3", "a7"]);
+    assert_eq!(setup.doc().history.len(), 1);
+}
+
+#[test]
+fn only_y_confirms() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    for (code, modifiers) in [
+        (KeyCode::Esc, KeyModifiers::NONE),
+        (KeyCode::Enter, KeyModifiers::NONE),
+        (KeyCode::Char('q'), KeyModifiers::NONE),
+        (KeyCode::Char('y'), KeyModifiers::CONTROL),
+    ] {
+        keys(&mut manager, "d");
+        assert!(press(&mut manager, code, modifiers).is_continue());
+        assert_eq!(manager.message, "Cancelled.");
+    }
+    keys(&mut manager, "d");
+    assert!(press(&mut manager, KeyCode::Char('Y'), KeyModifiers::SHIFT).is_continue());
+    assert!(setup.pending(SESSION).is_empty());
+}
+
+#[test]
+fn x_deletes_the_marked_annotations_of_every_session() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    keys(&mut manager, "x");
+    assert_eq!(manager.message, MARK_FIRST);
+    go_to(&mut manager, "\"selection a1");
+    keys(&mut manager, " ");
+    keys(&mut manager, "G \t");
+    keys(&mut manager, "x");
+    assert_eq!(manager.status().0, "Delete 2 marked annotations? y/n");
+    keys(&mut manager, "nxy");
+    assert_eq!(manager.message, "Deleted 2 annotations.");
+    assert_eq!(setup.pending(SESSION), ["a2", "a3"]);
+    assert!(setup.pending(OTHER_SESSION).is_empty());
+    assert!(manager.marks.is_empty());
+}
+
+#[test]
+fn d_in_the_history() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    keys(&mut manager, "\td");
+    assert_eq!(manager.message, "In the history, d deletes one annotation at a time.");
+    go_to(&mut manager, "\"selection a5");
+    keys(&mut manager, "d");
+    // Nothing is left below it.
+    assert_eq!(at_cursor(&manager), "\"selection a4\"  - old");
+    keys(&mut manager, "d");
+    assert!(setup.doc().history.is_empty());
+    assert_eq!(at_cursor(&manager), "");
+}
+
+#[test]
+fn a_failed_delete_says_why() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    go_to(&mut manager, "\"selection a1");
+    setup.break_file();
+    keys(&mut manager, "d");
+    assert!(manager.message.starts_with("Not deleted: "), "{}", manager.message);
+}
+
+#[test]
+fn unreadable_session_files_are_reported() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    assert_eq!(manager.message, "");
+    let rows = manager.row_keys();
+
+    fs::write(setup.store.dir().join("damaged.json"), "{").unwrap();
+    fs::write(setup.store.dir().join("empty.json"), "{\"version\": 1}").unwrap();
+    // What an action has to say comes first.
+    manager.message = "Saved.".to_string();
+    manager.reload();
+    assert_eq!(manager.message, "Saved.");
+
+    let mut manager = setup.manager();
+    assert_eq!(manager.message, "damaged.json is not valid JSON (and 1 more)");
+    assert_eq!(manager.row_keys(), rows, "the other sessions still show");
+    keys(&mut manager, "j");
+    assert_eq!(manager.message, "");
+
+    fs::remove_file(setup.store.dir().join("damaged.json")).unwrap();
+    keys(&mut manager, "\t");
+    assert_eq!(manager.message, "empty.json has no session ID");
+}
+
+#[test]
+fn y_and_c_copy() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    for (label, message, copied) in [
+        ("\"selection a2", "Copied 1 annotation.", &["a2"][..]),
+        ("claude", "Copied 2 annotations.", &["a1", "a2"]),
+    ] {
+        go_to(&mut manager, label);
+        keys(&mut manager, "y");
+        assert_eq!(manager.message, message);
+        assert_copied(&setup, copied);
+    }
+    keys(&mut manager, "Gc");
+    assert_eq!(manager.message, "Copied all pending in this session.");
+    assert_copied(&setup, &["a1", "a2", "a3"]);
+    assert_eq!(setup.pending(SESSION), ["a1", "a2", "a3"]);
+}
+
+/// Check which annotations' selections the last copy has.
+fn assert_copied(setup: &Setup, ids: &[&str]) {
+    let copied = setup.copied.borrow();
+    let text = copied.last().unwrap();
+    let found: Vec<&str> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("selection "))
+        .collect();
+    assert_eq!(found, ids);
+}
+
+#[test]
+fn shift_c_moves_what_it_copied_to_history() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    let block = json!({"id": BLOCK});
+    let block = block.as_object().unwrap();
+    setup.store.add_annotation(SESSION, block, "new", "", None).unwrap();
+    assert!(press(&mut manager, KeyCode::Char('C'), KeyModifiers::SHIFT).is_continue());
+    assert_eq!(
+        manager.message,
+        "Copied all pending in this session and moved them to history."
+    );
+    assert_copied(&setup, &["a1", "a2", "a3"]);
+    let doc = setup.doc();
+    assert_eq!(setup.pending(SESSION), ["a7"]);
+    let entry = &doc.history[1];
+    assert_eq!((entry.pasted_into_name.as_str(), entry.sent), ("clipboard", false));
+    assert_eq!(entry.annotations.len(), 3);
+}
+
+#[test]
+fn a_failed_copy_moves_nothing() {
+    let setup = Setup::new();
+    let fail = |_: &str| Err(ClipboardError::NoTool(vec!["pbcopy"]));
+    let mut manager = Manager::new(&setup.store, &setup.rex, &NO_TRACE, &fail, SESSION, BLOCK);
+    for key in ["y", "c", "C"] {
+        keys(&mut manager, key);
+        assert_eq!(manager.message, "no clipboard tool found (tried pbcopy)");
+    }
+    assert_eq!(setup.pending(SESSION), ["a1", "a2", "a3"]);
+}
+
+#[test]
+fn p_pastes_the_marked_annotations_and_quits() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    keys(&mut manager, "p");
+    assert_eq!(manager.message, MARK_FIRST);
+    go_to(&mut manager, "\"selection a1");
+    keys(&mut manager, " ");
+    keys(&mut manager, "G ");
+    assert!(press(&mut manager, KeyCode::Char('p'), KeyModifiers::NONE).is_break());
+    assert_eq!(setup.stand_in.event_types(), ["paste"]);
+    assert_eq!(setup.pending(SESSION), ["a2", "a3"]);
+    assert!(setup.pending(OTHER_SESSION).is_empty());
+}
+
+#[test]
+fn p_without_marks_pastes_the_annotation_under_the_cursor() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    keys(&mut manager, "\t");
+    go_to(&mut manager, "\"selection a4");
+    keys(&mut manager, "p");
+    assert_eq!(manager.message, MARK_FIRST);
+    keys(&mut manager, "\t");
+    go_to(&mut manager, "\"selection a2");
+    assert!(press(&mut manager, KeyCode::Char('p'), KeyModifiers::NONE).is_break());
+    assert_eq!(setup.pending(SESSION), ["a1", "a3"]);
+}
+
+#[test]
+fn a_failed_paste_keeps_the_window_open() {
+    let setup = Setup::with_rex("echo boom >&2; exit 1");
+    let mut manager = setup.manager();
+    go_to(&mut manager, "\"selection a1");
+    keys(&mut manager, " ");
+    keys(&mut manager, "p");
+    assert_eq!(manager.message, "Paste failed: block.event: boom");
+    assert_eq!(setup.pending(SESSION), ["a1", "a2", "a3"]);
+    assert_eq!(manager.marks.len(), 1);
+}
+
+#[test]
+fn r_restores_a_paste_or_an_annotation() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    keys(&mut manager, "r");
+    assert_eq!(manager.message, "r restores from history; press Tab to see it.");
+    keys(&mut manager, "\tr");
+    assert_eq!(manager.message, "Pick a paste or an annotation to restore.");
+    go_to(&mut manager, "\"selection a4");
+    keys(&mut manager, "r");
+    assert_eq!(manager.message, "Restored 1 to pending.");
+    assert_eq!(setup.pending(SESSION), ["a1", "a2", "a3", "a4"]);
+    go_to(&mut manager, "Pasted");
+    keys(&mut manager, "r");
+    assert_eq!(setup.pending(SESSION), ["a1", "a2", "a3", "a4", "a5"]);
+    assert!(setup.doc().history.is_empty());
+}

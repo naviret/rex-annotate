@@ -141,17 +141,6 @@ fn store_errors_exit_1() {
 }
 
 #[test]
-fn commands_not_ported_exit_2() {
-    let dir = tempfile::tempdir().unwrap();
-    let r = cli(dir.path(), &["manager", "--session", S, "--block", B], "");
-    assert_eq!(r.code, 2);
-    assert_eq!(
-        r.err,
-        "rex-annotate: manager is not ported to Rust yet; use bin/rex-annotate\n"
-    );
-}
-
-#[test]
 fn restore_takes_ids_or_a_paste() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(cli(dir.path(), &["restore-from-history", "--session", S], "").code, 2);

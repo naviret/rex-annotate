@@ -392,6 +392,11 @@ fn load_all_says_which_files_it_cannot_read() {
     for (error, (path, problem)) in errors.iter().zip(expected.into_iter().chain([last])) {
         assert!(error.starts_with(&format!("{} {problem}", path.display())), "{error}");
     }
+    let summaries: Vec<String> = loaded.errors.iter().map(StoreError::summary).collect();
+    assert_eq!(summaries[0], "a.json is not valid JSON");
+    assert_eq!(summaries[1], "b.json has version 2, expected 1");
+    assert_eq!(summaries[2], "c.json has no session ID");
+    assert_eq!(summaries[4], "session_x.json is not a valid store file");
 }
 
 #[test]

@@ -58,6 +58,15 @@ impl Screen {
     }
 }
 
+/// Whether a key closes a window: Esc or Ctrl+C.
+pub fn is_cancel(key: KeyEvent) -> bool {
+    key.code == KeyCode::Esc || is_control(key, 'c')
+}
+
+pub fn is_control(key: KeyEvent, letter: char) -> bool {
+    key.code == KeyCode::Char(letter) && key.modifiers == KeyModifiers::CONTROL
+}
+
 /// Whether the terminal is set up for a window and still has to be put back.
 static CHANGED: AtomicBool = AtomicBool::new(false);
 

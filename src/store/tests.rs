@@ -351,16 +351,56 @@ fn edit_annotation() {
 }
 
 #[test]
-fn session_ids_and_load_all() {
+fn load_all_reads_every_session() {
     let (_tmp, s) = store();
-    assert!(s.session_ids().is_empty());
+    let loaded = s.load_all();
+    assert!(loaded.docs.is_empty() && loaded.errors.is_empty(), "{loaded:?}");
     s.add_annotation(SESSION, &block_rec(), "a", "", None).unwrap();
     s.add_annotation("session:other", &other_rec(), "b", "", None).unwrap();
-    fs::write(s.dir().join("junk.json"), "not json").unwrap();
-    let mut found = s.session_ids();
-    found.sort();
-    assert_eq!(found, ["session:01a25b89-ba6c-75d4-b01a-eea06f9f134e", "session:other"]);
-    assert_eq!(s.load_all().len(), 2);
+    let loaded = s.load_all();
+    let ids: Vec<&str> = loaded.docs.iter().map(|doc| doc.session.id.as_str()).collect();
+    assert_eq!(ids, [SESSION, "session:other"]);
+    assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+}
+
+#[test]
+fn load_all_says_which_files_it_cannot_read() {
+    let (_tmp, s) = store();
+    s.add_annotation(SESSION, &block_rec(), "a", "", None).unwrap();
+    let files = [
+        ("a.json", "not json", "is not valid JSON"),
+        ("b.json", r#"{"version": 2}"#, "has version 2, expected 1"),
+        ("c.json", r#"{"version": 1}"#, "has no session ID"),
+        (
+            "d.json",
+            r#"{"version": 1, "session": {"id": ""}}"#,
+            "has no session ID",
+        ),
+    ];
+    for (name, text, _) in files {
+        fs::write(s.dir().join(name), text).unwrap();
+    }
+    let wrong_shape = r#"{"version": 1, "session": {"id": "session:x"}, "pending": 5}"#;
+    fs::write(s.session_file_path("session:x"), wrong_shape).unwrap();
+
+    let loaded = s.load_all();
+    assert_eq!(loaded.docs.len(), 1);
+    let errors: Vec<String> = loaded.errors.iter().map(StoreError::to_string).collect();
+    let expected = files.map(|(name, _, problem)| (s.dir().join(name), problem));
+    let last = (s.session_file_path("session:x"), "is not a valid store file");
+    assert_eq!(errors.len(), 5, "{errors:#?}");
+    for (error, (path, problem)) in errors.iter().zip(expected.into_iter().chain([last])) {
+        assert!(error.starts_with(&format!("{} {problem}", path.display())), "{error}");
+    }
+}
+
+#[test]
+fn load_all_says_when_the_folder_cannot_be_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("file");
+    fs::write(&file, "").unwrap();
+    let loaded = Store::new(&file).load_all();
+    assert_eq!((loaded.docs.len(), loaded.errors.len()), (0, 1), "{loaded:?}");
 }
 
 fn plant(s: &Store, name: &str) -> PathBuf {
@@ -386,7 +426,7 @@ fn load_all_removes_dead_temp_files() {
     let mine = plant(&s, &format!("{}abc123.json", temp_prefix(SESSION)));
     let other = plant(&s, &format!("{}def456.json", temp_prefix("session:other")));
     let unnamed_temp = plant(&s, ".tmp-k3j9x2.json");
-    assert_eq!(s.load_all().len(), 2);
+    assert_eq!(s.load_all().docs.len(), 2);
     assert!(!mine.exists() && !other.exists());
     assert!(
         unnamed_temp.exists(),
@@ -403,7 +443,7 @@ fn load_all_keeps_temp_files_of_a_live_writer() {
     // A writer of the other session is mid-write: it holds the lock and its temp file exists.
     let lock = s.lock_session("session:other").unwrap();
     std::thread::scope(|scope| {
-        let loader = scope.spawn(|| s.load_all().len());
+        let loader = scope.spawn(|| s.load_all().docs.len());
         std::thread::sleep(Duration::from_millis(200));
         assert!(live.exists(), "removed while its writer held the lock");
         fs::remove_file(&live).unwrap(); // the writer renames it away

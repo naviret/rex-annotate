@@ -425,7 +425,13 @@ fn read_text(stdin: &mut dyn Read) -> Result<String> {
 fn list(args: &ListArgs, store: &Store, io: &mut Io) -> Result<u8> {
     let docs = match &args.session {
         Some(session) => vec![store.load(session)?],
-        None => store.load_all(),
+        None => {
+            let loaded = store.load_all();
+            for error in &loaded.errors {
+                writeln!(io.err, "rex-annotate: {error}")?;
+            }
+            loaded.docs
+        }
     };
     if args.json {
         let key = if args.history { "history" } else { "pending" };

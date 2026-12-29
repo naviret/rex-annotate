@@ -68,6 +68,19 @@ fn version_names_the_program() {
 }
 
 #[test]
+fn list_warns_about_files_it_cannot_read() {
+    let dir = tempfile::tempdir().unwrap();
+    cli(dir.path(), &["add", "--session", S, "--block", B], "text");
+    let damaged = dir.path().join("damaged.json");
+    std::fs::write(&damaged, "{").unwrap();
+    let r = cli(dir.path(), &["list", "--json"], "");
+    let listed: Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!((r.code, listed.as_array().unwrap().len()), (0, 1));
+    let warning = format!("rex-annotate: {} is not valid JSON", damaged.display());
+    assert!(r.err.starts_with(&warning), "{}", r.err);
+}
+
+#[test]
 fn add_reads_stdin_as_is() {
     let dir = tempfile::tempdir().unwrap();
     let r = cli(dir.path(), &["add", "--session", S, "--block", B], "one\r\ntwo\rthree");

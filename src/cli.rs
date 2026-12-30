@@ -10,7 +10,7 @@ use std::io::{self, Read, Write};
 use std::ops::Deref;
 use std::str::FromStr;
 
-use clap::{ArgGroup, Args, CommandFactory, FromArgMatches, Parser, Subcommand};
+use clap::{ArgGroup, Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -141,11 +141,20 @@ struct ListArgs {
     /// only this session
     #[arg(long)]
     session: Option<SessionId>,
-    /// list paste history instead of pending
-    #[arg(long)]
-    history: bool,
+    /// which annotations to list
+    #[arg(long, value_enum, default_value_t = ListView::Pending)]
+    view: ListView,
     #[arg(long)]
     json: bool,
+}
+
+/// What `list` shows of each session.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+enum ListView {
+    /// annotations not pasted yet
+    Pending,
+    /// pasted annotations, by paste
+    History,
 }
 
 #[derive(Args, Debug)]
@@ -475,18 +484,17 @@ fn list(args: &ListArgs, store: &Store, io: &mut Io) -> Result<u8> {
             session: &doc.session,
             windows: &doc.windows,
             blocks: &doc.blocks,
-            pending: (!args.history).then_some(&doc.pending),
-            history: args.history.then_some(&doc.history),
+            pending: (args.view == ListView::Pending).then_some(&doc.pending),
+            history: (args.view == ListView::History).then_some(&doc.history),
         });
         let entries: Vec<ListedSession> = listed.collect();
         let text = serde_json::to_string_pretty(&entries).expect("store documents always serialise");
         return print_line(io, text);
     }
     for doc in &docs {
-        if args.history {
-            list_history(doc, io)?;
-        } else {
-            list_pending(doc, io)?;
+        match args.view {
+            ListView::Pending => list_pending(doc, io)?,
+            ListView::History => list_history(doc, io)?,
         }
     }
     Ok(0)

@@ -19,7 +19,7 @@ use crate::store::{self, Annotation, Item, SessionDoc, Store};
 use crate::system::clipboard;
 use crate::system::rex::Rex;
 use crate::text::collapse::collapse;
-use crate::text::time::short_time_now_with_seconds;
+use crate::text::time::short_time_now;
 use crate::text::{markdown, names};
 use crate::trace::Trace;
 use crate::windows::comment_box::CommentBox;
@@ -33,11 +33,11 @@ use crate::windows::terminal::{Screen, is_cancel, is_control};
 const HELP: [&str; 11] = [
     "e edit",
     "y copy",
-    "c copy all",
+    "c copy this session",
     "C copy+history",
     "d delete",
-    "x delete marked",
     "space mark",
+    "x delete marked",
     "p paste marked",
     "r restore",
     "Tab history",
@@ -271,12 +271,6 @@ impl<'a> Manager<'a> {
         pending.filter(|item| self.is_marked(item)).collect()
     }
 
-    /// Everything pending in the session the window was opened from.
-    fn current_items(&self) -> Vec<Item<'_>> {
-        let current = self.docs.iter().find(|doc| doc.session.id == self.session_id);
-        current.map(SessionDoc::pending_items).unwrap_or_default()
-    }
-
     // Messages
 
     /// Show what came of an action. An error is also added to the list.
@@ -356,11 +350,8 @@ impl<'a> Manager<'a> {
             KeyCode::Char('p') => return self.paste(),
             KeyCode::Tab => self.switch_tab(),
             KeyCode::Char('!') if !self.errors.is_empty() => self.mode = Mode::Errors { scroll: 0 },
-            KeyCode::Char('c' | 'C') if self.current_items().is_empty() => {
-                self.message = "Nothing to copy.".to_string();
-            }
-            KeyCode::Char('c') => self.copy_session(),
-            KeyCode::Char('C') => self.copy_session_to_history(),
+            KeyCode::Char('c') => self.copy_session(false),
+            KeyCode::Char('C') => self.copy_session(true),
             KeyCode::Char('x') => self.ask_to_delete_marked(),
             KeyCode::Right
             | KeyCode::Left
@@ -516,42 +507,69 @@ impl<'a> Manager<'a> {
         Ok(())
     }
 
-    fn copy_session(&mut self) {
-        let copied = self.copy(&self.current_items());
-        self.report(copied.map(|()| "Copied all pending in this session.".to_string()));
+    /// Copy everything pending in the session the window was opened from, as it is in the
+    /// file, and move it to history if asked.
+    fn copy_session(&mut self, to_history: bool) {
+        match self.store.load(self.session_id) {
+            Ok(doc) if doc.pending.is_empty() => self.message = "Nothing to copy.".to_string(),
+            Ok(doc) => {
+                let items = doc.pending_items();
+                let copied = self.copy(&items).and_then(|()| {
+                    if to_history {
+                        self.move_copied_to_history(&items)
+                    } else {
+                        Ok("Copied all pending in this session.".to_string())
+                    }
+                });
+                self.report(copied);
+            }
+            // Reading the files again below adds the error to the list.
+            Err(e) => self.message = format!("Not copied. {}", e.summary()),
+        }
+        self.reload();
     }
 
-    fn copy_session_to_history(&mut self) {
-        let items = self.current_items();
-        if let Err(problem) = self.copy(&items) {
-            self.report(Err(problem));
-            return;
-        }
+    /// Move the current session's items to history. Returns the message to show.
+    fn move_copied_to_history(&self, items: &[Item]) -> Result<String, String> {
         let ids: Vec<&str> = items.iter().map(|(_, annotation)| annotation.id.as_str()).collect();
         let moved = self.trace.span("store", || {
             self.store
                 .move_to_history(self.session_id, &ids, "clipboard", false, "clipboard", None)
         });
-        self.report(match moved {
+        match moved {
             Ok(_) => Ok("Copied all pending in this session and moved them to history.".to_string()),
             Err(e) => Err(format!("Copied, but moving the annotations to history failed: {e}")),
-        });
-        self.reload();
+        }
     }
 
-    /// Paste the marked annotations, or without marks the one under the cursor. Breaks if
-    /// it worked, so the block they went to shows.
+    /// Paste the marked annotations, or without marks the one under the cursor, as they are
+    /// in the files; ones no longer pending are left out. Breaks if it worked, so the block
+    /// they went to shows.
     fn paste(&mut self) -> ControlFlow<()> {
-        let mut items = self.marked_items();
-        if items.is_empty()
+        let mut chosen = self.marks.clone();
+        if chosen.is_empty()
             && self.tab == Tab::Pending
             && let Some(node) = self.node_at_cursor()
             && matches!(node.kind, NodeKind::Annotation(_))
         {
-            items = node.items;
+            chosen.insert(node.key);
         }
-        if items.is_empty() {
+        if chosen.is_empty() {
             self.message = "Mark annotations with space first.".to_string();
+            return ControlFlow::Continue(());
+        }
+        // This can move the cursor and drop marks, so what to paste is chosen before it.
+        self.reload();
+        let pending = self.docs.iter().flat_map(SessionDoc::pending_items);
+        let items: Vec<Item> = pending
+            .filter(|item| chosen.contains(&NodeKey::for_annotation(*item)))
+            .collect();
+        if items.is_empty() {
+            self.message = match self.message.as_str() {
+                "" => "Not pasted: no longer pending.".to_string(),
+                // The annotations may be in the file that can't be read.
+                unreadable => format!("Not pasted. {unreadable}"),
+            };
             return ControlFlow::Continue(());
         }
         let (session_id, block_id) = (self.session_id, self.block_id);
@@ -656,7 +674,7 @@ impl<'a> Manager<'a> {
         let inside = draw_box(frame, area, "Errors", WARNING.bold());
         let mut rows = Vec::new();
         for error in &self.errors {
-            let mut start = format!("{}  ", short_time_now_with_seconds(&error.at));
+            let mut start = format!("{}  ", short_time_now(&error.at));
             let indent = start.chars().count();
             for line in wrap(&error.text, usize::from(inside.width).saturating_sub(indent)) {
                 rows.push(format!("{start}{line}"));
@@ -717,19 +735,27 @@ impl<'a> Manager<'a> {
         let first = (cursor + 1).saturating_sub(height);
         // Scroll as little as brings the cursor into view, and not past the last row.
         self.scroll = self.scroll.min(rows.len().saturating_sub(height)).clamp(first, cursor);
+        let annotations = rows
+            .iter()
+            .filter(|row| matches!(row.node.kind, NodeKind::Annotation(_)));
+        let time_width = annotations
+            .map(|row| row.node.detail.chars().count())
+            .max()
+            .unwrap_or(0);
         for (row, row_area) in rows[self.scroll..].iter().zip(area.rows()) {
-            self.draw_row(frame, row_area, row, is_at_cursor(row));
+            self.draw_row(frame, row_area, row, time_width, is_at_cursor(row));
         }
     }
 
-    fn draw_row(&self, frame: &mut Frame, area: Rect, row: &Row, is_at_cursor: bool) {
+    /// Draw a row of the list. An annotation's time takes `time_width` columns.
+    fn draw_row(&self, frame: &mut Frame, area: Rect, row: &Row, time_width: usize, is_at_cursor: bool) {
         let node = row.node;
         let indent = "  ".repeat(row.depth);
         let marked = node.items.iter().filter(|item| self.is_marked(item)).count();
         let line = if let NodeKind::Annotation(annotation) = node.kind {
             let (bullet, style) = if marked > 0 { ("●", MARK) } else { (" ", Style::new()) };
             let (id, time, label) = (&annotation.id, &node.detail, &node.label);
-            let text = format!("{indent}{bullet} {id:<4} {time:>16}  {label}");
+            let text = format!("{indent}{bullet} {id:<4} {time:>time_width$}  {label}");
             Line::styled(fit(&text, area.width), style)
         } else {
             let arrow = if node.is_open(&self.folds) { "▾" } else { "▸" };

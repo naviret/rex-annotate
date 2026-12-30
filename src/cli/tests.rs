@@ -269,11 +269,33 @@ fn list_shows_each_session_with_its_annotations() {
     let moved = [&["move-to-history", "--ids", "a1", "a2"], &on_block[..]].concat();
     cli(dir.path(), &moved, "");
     assert_eq!(cli(dir.path(), &["list"], "").out, "");
-    let r = cli(dir.path(), &["list", "--history"], "");
+    let r = cli(dir.path(), &["list", "--view", "history"], "");
     let lines: Vec<&str> = r.out.lines().collect();
     assert_eq!(lines[0], format!("9f134e  {S}"));
-    assert!(lines[1].starts_with("  p3  Pasted "), "{}", r.out);
+    let doc = Store::new(dir.path()).load(S).unwrap();
+    let when = short_time_now(&doc.history[0].pasted_at);
+    assert_eq!(
+        lines[1],
+        format!("  p3  Pasted {when} → ? / window ? / 190cc8 (pasted only)")
+    );
     assert_eq!(lines[2..], ["      a1  \"one\"  - why", "      a2  (no selection)"]);
+}
+
+#[test]
+fn list_json_has_the_annotations_of_the_view() {
+    let dir = tempfile::tempdir().unwrap();
+    cli(dir.path(), &["add", "--session", S, "--block", B], "text");
+    let views: [(&[&str], _, _); 3] = [
+        (&[], "pending", "history"),
+        (&["--view", "pending"], "pending", "history"),
+        (&["--view", "history"], "history", "pending"),
+    ];
+    for (view, shown, left_out) in views {
+        let r = cli(dir.path(), &[&["list", "--json"], view].concat(), "");
+        let listed: Value = serde_json::from_str(&r.out).unwrap();
+        assert!(listed[0][shown].is_array(), "{view:?}: {}", r.out);
+        assert!(listed[0].get(left_out).is_none(), "{view:?}: {}", r.out);
+    }
 }
 
 #[test]

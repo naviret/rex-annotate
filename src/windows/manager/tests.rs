@@ -190,8 +190,8 @@ fn box_bottom(width: usize) -> String {
 }
 
 const HELP_ROWS: [&str; 2] = [
-    " e edit · y copy · c copy all · C copy+history · d delete · x delete marked",
-    " space mark · p paste marked · r restore · Tab history · q quit",
+    " e edit · y copy · c copy this session · C copy+history · d delete · space mark",
+    " x delete marked · p paste marked · r restore · Tab history · q quit",
 ];
 
 #[test]
@@ -205,11 +205,11 @@ fn draws_the_tree_and_a_preview() {
         "▾ gentle-marsh  (3) ◐",
         "  ▾ api  (2) ◐",
         "    ▾ claude  /srv/api  (2) ◐",
-        "      ● a1              14:46  \"selection a1\"  - why?",
-        "        a2              14:46  \"selection a2\"",
+        "      ● a1   14:46  \"selection a1\"  - why?",
+        "        a2   14:46  \"selection a2\"",
         "  ▾ build  (1)",
         "    ▾ logs  /srv/api  (1)",
-        "        a3              14:46  \"selection a3\"  - slow",
+        "        a3   14:46  \"selection a3\"  - slow",
         "▸ restless-atoll  (1)",
         "",
         "",
@@ -240,6 +240,35 @@ fn draws_the_tree_and_a_preview() {
 }
 
 #[test]
+fn the_times_line_up() {
+    let setup = Setup::new();
+    let mut doc = setup.doc();
+    let first = doc.pending[0].clone();
+    // Only the last one is a time, so all show as they are.
+    let times = [
+        "14:03:25",
+        "yesterday 14:03:25",
+        "Dec 18 14:03:25",
+        "2025-12-18 14:03:25",
+    ];
+    doc.pending = times
+        .iter()
+        .map(|time| Annotation {
+            captured_at: (*time).to_string(),
+            ..first.clone()
+        })
+        .collect();
+    setup.write(json!(doc));
+    let expected = [
+        "        a1              14:03:25  \"selection a1\"  - why?",
+        "        a1    yesterday 14:03:25  \"selection a1\"  - why?",
+        "        a1       Dec 18 14:03:25  \"selection a1\"  - why?",
+        "        a1   2025-12-18 14:03:25  \"selection a1\"  - why?",
+    ];
+    assert_eq!(drawn(&mut setup.manager(), 80, 28)[5..9], expected);
+}
+
+#[test]
 fn styles_show_the_cursor_the_marks_and_what_the_box_is_for() {
     let setup = Setup::new();
     let mut manager = setup.manager();
@@ -266,8 +295,8 @@ fn draws_the_history() {
     let expected = [
         "▾ gentle-marsh  (2)",
         "  ▾ Pasted 13:00 → claude (pasted + Enter)  (2)",
-        "      a4              14:46  \"selection a4\"  - old",
-        "      a5              14:46  \"selection a5\"",
+        "      a4   14:46  \"selection a4\"  - old",
+        "      a5   14:46  \"selection a5\"",
         "",
     ];
     assert_eq!(rows[2..7], expected);
@@ -852,7 +881,7 @@ fn the_keys_start_with_the_number_of_errors() {
     manager.log_error("two".to_string());
     let rows = drawn(&mut manager, 80, 28);
     assert!(rows[24].starts_with(" ! 2 errors · e edit") && rows[24].ends_with("d delete"));
-    assert!(rows[25].starts_with(" x delete marked"));
+    assert!(rows[25].starts_with(" space mark · x delete marked"));
     let (buffer, _) = buffer(&mut manager, 80, 28);
     let colors = [1, 10, 12].map(|x| buffer[(x, 24)].fg);
     assert_eq!(colors, [Color::Yellow, Color::Yellow, Color::Cyan]);
@@ -980,14 +1009,55 @@ fn shift_c_moves_what_it_copied_to_history() {
         "Copied all pending in this session and moved them to history."
     );
     assert_copied(&setup, &["a1", "a2", "a3"]);
+    assert!(
+        setup.copied.borrow()[0].contains("\nnew\n"),
+        "added after the window opened"
+    );
     let doc = setup.doc();
-    assert_eq!(setup.pending(SESSION), ["a7"]);
+    assert!(setup.pending(SESSION).is_empty());
     let entry = &doc.history[1];
     assert_eq!(
         (entry.pasted_into_name.as_str(), entry.pressed_enter),
         ("clipboard", false)
     );
-    assert_eq!(entry.annotations.len(), 3);
+    assert_eq!(entry.annotations.len(), 4);
+}
+
+#[test]
+fn c_copies_what_is_pending_in_the_files() {
+    for key in ["c", "C"] {
+        let setup = Setup::new();
+        let mut manager = setup.manager();
+        // Another session's file doesn't matter.
+        fs::write(setup.store.session_file_path(OTHER_SESSION), "{").unwrap();
+        setup.store.delete_annotations(SESSION, &["a1"]).unwrap();
+        setup.store.edit_annotation(SESSION, "a2", "new comment").unwrap();
+        keys(&mut manager, key);
+        assert!(manager.message.starts_with("Copied all pending"), "{}", manager.message);
+        assert_copied(&setup, &["a2", "a3"]);
+        assert!(setup.copied.borrow()[0].contains("> new comment"));
+
+        setup.store.delete_pending(SESSION, &["a2", "a3"]).unwrap();
+        keys(&mut manager, key);
+        assert_eq!(manager.message, "Nothing to copy.");
+        assert_eq!(setup.copied.borrow().len(), 1);
+    }
+}
+
+#[test]
+fn c_says_when_the_sessions_file_cannot_be_read() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    setup.break_file();
+    let file = setup.store.session_file_path(SESSION);
+    let name = file.file_name().unwrap().display();
+    // The second time, the session isn't in the list any more.
+    for key in ["c", "C"] {
+        keys(&mut manager, key);
+        assert_eq!(manager.message, format!("Not copied. {name} has version 2, expected 1"));
+        assert_eq!(manager.errors.len(), 1);
+    }
+    assert!(setup.copied.borrow().is_empty());
 }
 
 #[test]
@@ -1029,6 +1099,53 @@ fn p_without_marks_pastes_the_annotation_under_the_cursor() {
     go_to(&mut manager, "\"selection a2");
     assert!(press(&mut manager, KeyCode::Char('p'), KeyModifiers::NONE).is_break());
     assert_eq!(setup.pending(SESSION), ["a1", "a3"]);
+}
+
+#[test]
+fn p_leaves_out_what_was_pasted_or_deleted_elsewhere() {
+    for marks in ["", " "] {
+        let setup = Setup::new();
+        let mut manager = setup.manager();
+        go_to(&mut manager, "\"selection a1");
+        keys(&mut manager, marks);
+        setup
+            .store
+            .move_to_history(SESSION, &["a1"], BLOCK, true, "claude", None)
+            .unwrap();
+        keys(&mut manager, "p");
+        assert_eq!(manager.message, "Not pasted: no longer pending.");
+        assert!(setup.stand_in.calls().is_empty(), "nothing is pasted");
+        assert_eq!(setup.pending(SESSION), ["a2", "a3"]);
+        assert_eq!(at_cursor(&manager), "\"selection a2\"");
+    }
+}
+
+#[test]
+fn p_pastes_the_marked_annotations_that_are_left_with_their_current_comments() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    keys(&mut manager, " ");
+    setup.store.delete_annotations(SESSION, &["a1"]).unwrap();
+    setup.store.edit_annotation(SESSION, "a2", "new comment").unwrap();
+    assert!(press(&mut manager, KeyCode::Char('p'), KeyModifiers::NONE).is_break());
+    let calls = setup.stand_in.calls();
+    let text = calls[0].1["event"]["payload"]["text"].as_str().unwrap();
+    let has = ["selection a1", "selection a2", "> new comment", "selection a3"].map(|part| text.contains(part));
+    assert_eq!(has, [false, true, true, true], "{text}");
+    assert!(setup.pending(SESSION).is_empty());
+}
+
+#[test]
+fn p_says_when_a_file_cannot_be_read() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    go_to(&mut manager, "\"selection a1");
+    setup.break_file();
+    keys(&mut manager, "p");
+    let file = setup.store.session_file_path(SESSION);
+    let name = file.file_name().unwrap().display();
+    assert_eq!(manager.message, format!("Not pasted. {name} has version 2, expected 1"));
+    assert!(setup.stand_in.calls().is_empty());
 }
 
 #[test]

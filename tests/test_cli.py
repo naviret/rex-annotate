@@ -47,7 +47,7 @@ def test_paste_send_moves_to_history(run, data_dir, fake_rex):
     events = [c["args"]["event"] for c in fake_rex.calls() if c["method"] == "block.event"]
     assert events[0]["type"] == "paste" and "one" in events[0]["payload"]["text"]
     assert events[1] == {"type": "key", "payload": {"key": "enter"}}
-    doc = json.loads(run(data_dir, "list", "--history", "--json").stdout)[0]
+    doc = json.loads(run(data_dir, "list", "--view", "history", "--json").stdout)[0]
     (entry,) = doc["history"]
     assert entry["pasted_into"] == BLOCK and entry["pressed_enter"] is True
     assert [a["id"] for a in entry["annotations"]] == ["a1", "a2"]
@@ -58,7 +58,7 @@ def test_paste_without_send(run, data_dir, fake_rex):
     run(data_dir, "add", "--session", SESSION, "--block", BLOCK, "--selection", "one")
     run(data_dir, "paste", "--session", SESSION, "--block", BLOCK)
     assert [c["args"]["event"]["type"] for c in fake_rex.calls() if c["method"] == "block.event"] == ["paste"]
-    entry = json.loads(run(data_dir, "list", "--history", "--json").stdout)[0]["history"][0]
+    entry = json.loads(run(data_dir, "list", "--view", "history", "--json").stdout)[0]["history"][0]
     assert entry["pressed_enter"] is False
 
 
@@ -83,7 +83,7 @@ def test_edit_delete_clear_restore_from_history(run, data_dir, fake_rex):
     assert run(data_dir, "edit", "--session", SESSION, "zz", "--comment", "x").returncode == 1
     assert run(data_dir, "delete", "--session", SESSION, "a2").stdout.strip() == "1"
     run(data_dir, "move-to-history", "--session", SESSION, "--block", BLOCK, "--ids", "a1", "a3")
-    entry = json.loads(run(data_dir, "list", "--history", "--json").stdout)[0]["history"][0]
+    entry = json.loads(run(data_dir, "list", "--view", "history", "--json").stdout)[0]["history"][0]
     assert run(data_dir, "restore-from-history", "--session", SESSION, "--paste", entry["id"]).stdout.strip() == "2"
     assert run(data_dir, "clear", "--session", SESSION, "--block", OTHER_BLOCK).stdout.strip() == "0"
     assert run(data_dir, "clear", "--session", SESSION, "--window", WINDOW).stdout.strip() == "2"
@@ -122,7 +122,7 @@ def test_render_json_and_move_to_history(run, data_dir, fake_rex):
     assert done["moved"] == 1 and "gentle-marsh" in done["into_name"]
     r = run(data_dir, "render", "--session", SESSION, "--json")
     assert json.loads(r.stdout)["ids"] == ["a2"]
-    hist = json.loads(run(data_dir, "list", "--session", SESSION, "--history", "--json").stdout)[0]["history"]
+    hist = json.loads(run(data_dir, "list", "--session", SESSION, "--view", "history", "--json").stdout)[0]["history"]
     assert hist[0]["pasted_into"] == OTHER_BLOCK and hist[0]["pressed_enter"] is True
     assert fake_rex.calls() == calls  # only add asks Rex
 
@@ -134,7 +134,7 @@ def test_list_history_says_whether_enter_was_pressed(run, data_dir, fake_rex):
     move = ("move-to-history", "--session", SESSION, "--block", OTHER_BLOCK, "--context", context)
     pastes = [json.loads(run(data_dir, *move, "--ids", "a1", "--sent").stdout),
               json.loads(run(data_dir, *move, "--ids", "a2").stdout)]
-    lines = [ln for ln in run(data_dir, "list", "--history").stdout.splitlines() if "  Pasted " in ln]
+    lines = [ln for ln in run(data_dir, "list", "--view", "history").stdout.splitlines() if "  Pasted " in ln]
     assert len(lines) == 2
     for line, paste, how in zip(lines, pastes, ("pasted + Enter", "pasted only")):
         assert line.endswith(f" → {paste['into_name']} ({how})")

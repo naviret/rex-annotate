@@ -95,9 +95,9 @@ A box below the list previews the annotation under the cursor. Comments are edit
 | c | Copy all pending annotations of the session you opened the manager from |
 | C | The same, then move them to history |
 | d | Delete the annotation, without asking. On a pending group, delete everything under it (asks first) |
-| x | Delete the marked annotations (asks first) |
 | space | Mark or unmark a pending annotation, or everything under a group |
-| p | Paste the marked annotations into the block you opened the manager from, without Enter, and close the manager. With nothing marked, paste the pending annotation under the cursor |
+| x | Delete the marked annotations (asks first) |
+| p | Paste the marked annotations into the block you opened the manager from, without Enter, and close the manager. With nothing marked, paste the pending annotation under the cursor. Annotations that were pasted or deleted elsewhere in the meantime are left out; if none are left, the manager stays open and says so |
 | r | In the history, move an annotation or a whole paste back to pending |
 | Tab | Switch between pending and history |
 | ! | List the errors since the manager opened; Esc closes the list. The bottom of the window shows how many there are |
@@ -165,7 +165,7 @@ Everything goes through `bin/rex-annotate`, which the Lua module and the windows
 
 ```
 rex-annotate add --session S --block B [--comment C] [--selection TEXT]   # selection from stdin otherwise
-rex-annotate list [--session S] [--history] [--json]
+rex-annotate list [--session S] [--view pending|history] [--json]   # pending by default
 rex-annotate render --session S [--json]         # the pending Markdown; --json adds the annotation IDs
 rex-annotate paste --session S --block B [--send]  # paste through the rex CLI and move to history
 rex-annotate move-to-history --session S --block B --ids ID... [--sent] [--context JSON]

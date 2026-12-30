@@ -3,8 +3,8 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use super::*;
-use crate::rex::tests::StandInRex;
 use crate::store::{JsonObject, SessionDoc};
+use crate::system::rex::tests::StandInRex;
 
 const SESSION: &str = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e";
 const OTHER_SESSION: &str = "session:01a25b89-0000-75d4-b01a-0000000000aa";

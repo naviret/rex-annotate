@@ -8,7 +8,7 @@ The manager's `c` key copies the pending Markdown to the clipboard with `clipboa
 
 The code ran the tool with `subprocess.run(argv, input=text, capture_output=True, timeout=3)`. `capture_output` connects stdout and stderr to pipes, and `run()` returns only once it has read both to end of file. X11 keeps no copy of the clipboard: the program that copied the text has to stay alive and hand it to every app that pastes. So `xclip` forks a child that owns the selection, and exits. The child inherits the write ends of both pipes, and a pipe reaches end of file only when every process holding a write end has closed it. As long as the child lives, which is until another app copies something, `run()` keeps waiting.
 
-![Figure 1. xclip's child holds the output pipes open, so waiting for them never ends.](docs/fig-rex-annotate-xclip-hang.png "Figure 1. xclip's child holds the output pipes open, so waiting for them never ends.")
+![Figure 1. xclip's child holds the output pipes open, so waiting for them never ends.](fig-rex-annotate-xclip-hang.png "Figure 1. xclip's child holds the output pipes open, so waiting for them never ends.")
 
 _Figure 1. xclip's child holds the output pipes open, so waiting for them never ends._
 

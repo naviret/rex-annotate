@@ -12,16 +12,14 @@ use std::str::FromStr;
 use clap::{ArgGroup, Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use serde_json::{Value, json};
 
-use crate::annotate;
-use crate::collapse::first_lines;
-use crate::manager;
-use crate::markdown;
-use crate::names;
 use crate::paste::{self, PasteError};
-use crate::rex::{self, Rex, RexError};
 use crate::store::{self, JsonObject, Session, SessionDoc, Store, StoreError};
-use crate::time::short_time_now;
+use crate::system::rex::{self, Rex, RexError};
+use crate::text::collapse::first_lines;
+use crate::text::time::short_time_now;
+use crate::text::{markdown, names};
 use crate::trace::Trace;
+use crate::windows::{annotate, manager};
 
 /// rex-annotate command line: the one entry point for every store operation.
 #[derive(Parser, Debug)]

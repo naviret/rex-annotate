@@ -4,7 +4,7 @@ use std::time::Instant;
 use tempfile::TempDir;
 
 use super::*;
-use crate::process::tests::write_script;
+use crate::system::process::tests::write_script;
 
 const SESSION: &str = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e";
 const BLOCK: &str = "block:01a25b89-ba6c-7789-a541-dce7b2190cc8";

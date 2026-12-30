@@ -7,10 +7,10 @@ use std::collections::HashMap;
 use jiff::Timestamp;
 use serde_json::Value;
 
-use crate::collapse::first_lines;
-use crate::names::{self, text};
 use crate::store::{self, Annotation, AnnotationHistory, Item, JsonObject, SessionDoc};
-use crate::time::short_time_now;
+use crate::text::collapse::first_lines;
+use crate::text::names::{self, text};
+use crate::text::time::short_time_now;
 
 /// Which annotations the tree shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

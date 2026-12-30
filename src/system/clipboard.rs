@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use crate::process;
+use crate::system::process;
 
 /// How long one tool may take.
 const LIMIT: Duration = Duration::from_secs(3);

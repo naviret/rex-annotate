@@ -8,17 +8,17 @@ use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 
-use crate::clipboard::{self, ClipboardError};
-use crate::collapse::collapse;
-use crate::comment_box::CommentBox;
-use crate::draw::{
+use crate::store::{self, JsonObject, Session, Store};
+use crate::system::clipboard::{self, ClipboardError};
+use crate::text::collapse::collapse;
+use crate::text::names;
+use crate::trace::Trace;
+use crate::windows::comment_box::CommentBox;
+use crate::windows::draw::{
     ACCENT, DIM, WARNING, draw_line, draw_message, draw_rule, draw_selection_line, fit, message_rows, take_bottom,
     take_top,
 };
-use crate::names;
-use crate::store::{self, JsonObject, Session, Store};
-use crate::terminal::{Screen, is_cancel, is_control};
-use crate::trace::Trace;
+use crate::windows::terminal::{Screen, is_cancel, is_control};
 
 /// Open the window on the selection in the clipboard, and save an annotation or cancel.
 /// `find_records` gives the session and block records.

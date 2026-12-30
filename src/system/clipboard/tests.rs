@@ -3,7 +3,7 @@ use std::time::Instant;
 use tempfile::TempDir;
 
 use super::*;
-use crate::process::tests::write_script;
+use crate::system::process::tests::write_script;
 
 const LIMIT: Duration = Duration::from_secs(30);
 
@@ -142,7 +142,7 @@ mkfifo "$0.paste"
 text=$(cat)
 printf %s "$text" > "$0.paste" &"#,
     )]);
-    let copy = r#""$TEST_PROGRAM" --exact clipboard::tests::copied_text_outlives_the_terminal"#;
+    let copy = r#""$TEST_PROGRAM" --exact system::clipboard::tests::copied_text_outlives_the_terminal"#;
     // `script` runs a command in a new terminal, and closes it when the command ends.
     let mut terminal = Command::new("script");
     if cfg!(target_os = "macos") {

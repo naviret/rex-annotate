@@ -7,7 +7,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
-use crate::collapse::CollapsedLine;
+use crate::text::collapse::CollapsedLine;
 
 pub const ACCENT: Style = Style::new().cyan();
 pub const DIM: Style = Style::new().gray().dim();

@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::names::{self, text};
 use crate::store::{self, Annotation, Item, SessionDoc};
+use crate::text::names::{self, text};
 
 pub const HEADING: &str = "## Annotations on terminal selections";
 

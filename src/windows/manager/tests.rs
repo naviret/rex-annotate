@@ -692,6 +692,25 @@ fn d_on_a_group_deletes_what_it_counted() {
 }
 
 #[test]
+fn annotations_pasted_since_they_were_shown_stay_in_the_history() {
+    for (select, delete) in [("claude", "dy"), ("claude", " xy"), ("\"selection a1", "d")] {
+        let setup = Setup::new();
+        let mut manager = setup.manager();
+        go_to(&mut manager, select);
+        let (first, last) = delete.split_at(delete.len() - 1);
+        keys(&mut manager, first);
+        setup
+            .store
+            .move_to_history(SESSION, &["a1"], BLOCK, true, "claude", None)
+            .unwrap();
+        keys(&mut manager, last);
+        let pasted = setup.doc().history.into_iter().flat_map(|entry| entry.annotations);
+        assert!(pasted.map(|a| a.id).any(|id| id == "a1"), "{select} {delete:?}");
+        assert!(!setup.pending(SESSION).contains(&"a1".to_string()));
+    }
+}
+
+#[test]
 fn only_y_confirms() {
     let setup = Setup::new();
     let mut manager = setup.manager();

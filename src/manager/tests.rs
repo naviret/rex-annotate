@@ -376,7 +376,8 @@ fn any_size_draws() {
     let setup = Setup::new();
     let mut manager = setup.manager();
     let message = "Not saved: a message long enough for more than one row";
-    for start in ["jjj ", "k", "e", "", "\t"] {
+    manager.log_error(message.to_string());
+    for start in ["jjj ", "k", "e", "", "\t", "!"] {
         keys(&mut manager, start);
         manager.message = message.to_string();
         for width in 0..16 {
@@ -395,6 +396,14 @@ fn any_size_draws() {
 fn wraps_the_keys_to_the_width() {
     assert_eq!(wrap_items(&["a b", "c", "d"], 7), ["a b · c", "d"]);
     assert_eq!(wrap_items(&["a", "bb", "c"], 1), ["a", "bb", "c"]);
+}
+
+#[test]
+fn wraps_text_between_words() {
+    assert_eq!(wrap("ab cd  ef\ngh", 5), ["ab cd", "ef", "gh"]);
+    assert_eq!(wrap("a bcdefg", 3), ["a ", "bcd", "efg"]);
+    assert_eq!(wrap("a日本", 4), ["a日", "本"]);
+    assert_eq!(wrap("ab", 0), ["a", "b"]);
 }
 
 #[test]
@@ -581,7 +590,7 @@ fn an_edit_of_an_annotation_that_is_gone_is_not_saved() {
     setup.store.delete_annotations(SESSION, &["a1"]).unwrap();
     assert!(press_control(&mut manager, 's').is_continue());
     assert_eq!(manager.message, "Not saved: a1 is no longer pending.");
-    assert!(drawn(&mut manager, 80, 28)[14].starts_with("│ why?!"));
+    assert!(drawn(&mut manager, 80, 28)[13].starts_with("│ why?!"));
     assert_eq!(setup.pending(SESSION), ["a2", "a3"]);
 }
 
@@ -767,6 +776,140 @@ fn unreadable_session_files_are_reported() {
     fs::remove_file(setup.store.dir().join("damaged.json")).unwrap();
     keys(&mut manager, "\t");
     assert_eq!(manager.message, "empty.json has no session ID");
+}
+
+fn error_texts<'a>(manager: &'a Manager) -> Vec<&'a str> {
+    manager.errors.iter().map(|error| error.text.as_str()).collect()
+}
+
+#[test]
+fn every_error_is_listed_once() {
+    let setup = Setup::with_rex("echo boom >&2; exit 1");
+    let doc = setup.doc();
+    let fail = |_: &str| Err(ClipboardError::NoTool(vec!["pbcopy"]));
+    let mut manager = Manager::new(&setup.store, &setup.rex, &NO_TRACE, &fail, SESSION, BLOCK);
+    keys(&mut manager, "xr!");
+    assert!(error_texts(&manager).is_empty() && matches!(manager.mode, Mode::Browse));
+
+    go_to(&mut manager, "\"selection a1");
+    keys(&mut manager, "ycCppe");
+    setup.store.delete_annotations(SESSION, &["a1"]).unwrap();
+    assert!(press_control(&mut manager, 's').is_continue());
+    setup.break_file();
+    assert!(press_control(&mut manager, 's').is_continue());
+    assert!(press(&mut manager, KeyCode::Esc, KeyModifiers::NONE).is_continue());
+    go_to(&mut manager, "\"selection a2");
+    keys(&mut manager, "d");
+    setup.write(json!(doc));
+    keys(&mut manager, "\t");
+    go_to(&mut manager, "\"selection a4");
+    setup.break_file();
+    keys(&mut manager, "r");
+
+    let file = setup.store.session_file_path(SESSION).display().to_string();
+    let problem = format!("{file} has version 2, expected 1");
+    let expected = [
+        "no clipboard tool found (tried pbcopy)",
+        "Paste failed: block.event: boom",
+        "Not saved: a1 is no longer pending.",
+        &format!("Not saved: {problem}"),
+        &format!("Not deleted: {problem}"),
+        &problem,
+        &format!("Not restored: {problem}"),
+    ];
+    assert_eq!(error_texts(&manager), expected);
+}
+
+#[test]
+fn the_keys_start_with_the_number_of_errors() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    manager.log_error("one".to_string());
+    assert!(drawn(&mut manager, 80, 28)[24].starts_with(" ! 1 error · e edit · y copy"));
+    manager.log_error("two".to_string());
+    let rows = drawn(&mut manager, 80, 28);
+    assert!(rows[24].starts_with(" ! 2 errors · e edit") && rows[24].ends_with("d delete"));
+    assert!(rows[25].starts_with(" x delete marked"));
+    let (buffer, _) = buffer(&mut manager, 80, 28);
+    let colors = [1, 10, 12].map(|x| buffer[(x, 24)].fg);
+    assert_eq!(colors, [Color::Yellow, Color::Yellow, Color::Cyan]);
+    let is_bold = [1, 10, 12].map(|x| buffer[(x, 24)].modifier.contains(Modifier::BOLD));
+    assert_eq!(is_bold, [true, true, false]);
+}
+
+#[test]
+fn the_errors_box_wraps_and_scrolls() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    for text in ["one two three four", "abcdefghijklmnopqrstuvwxyz", "last"] {
+        manager.log_error(text.to_string());
+    }
+    for error in &mut manager.errors {
+        error.at = "14:46".to_string();
+    }
+    keys(&mut manager, "!");
+    let shown = |manager: &mut Manager, height| {
+        let rows = drawn(manager, 24, height);
+        assert!(rows[0].starts_with(" rex-annotate"), "{rows:#?}");
+        assert_eq!(rows[2], box_top("Errors", 24));
+        assert_eq!(rows[usize::from(height) - 1], " Esc closes, ↑↓ scroll");
+        let inside = rows.iter().filter(|row| row.starts_with('│'));
+        inside
+            .map(|row| row[3..].trim_end_matches(['│', ' ']).to_string())
+            .collect::<Vec<_>>()
+    };
+    let all = [
+        " 14:46  one two three",
+        "        four",
+        " 14:46  abcdefghijklm",
+        "        nopqrstuvwxyz",
+        " 14:46  last",
+    ];
+    assert_eq!(shown(&mut manager, 20)[..5], all);
+    // Two rows fit.
+    let low = 16;
+    for (code, first) in [
+        (KeyCode::Up, 0),
+        (KeyCode::Down, 1),
+        (KeyCode::Char('j'), 2),
+        (KeyCode::Char('k'), 1),
+        (KeyCode::PageDown, 3),
+        (KeyCode::Down, 3),
+        (KeyCode::Up, 2),
+        (KeyCode::PageUp, 0),
+        (KeyCode::PageDown, 3),
+        (KeyCode::Char('d'), 3),
+        (KeyCode::Home, 0),
+        (KeyCode::End, 3),
+        (KeyCode::Up, 2),
+        (KeyCode::Char('g'), 0),
+        (KeyCode::Char('G'), 3),
+    ] {
+        assert!(press(&mut manager, code, KeyModifiers::NONE).is_continue());
+        assert_eq!(shown(&mut manager, low), all[first..first + 2], "{code:?}");
+    }
+    assert_eq!(shown(&mut manager, 20)[..5], all);
+}
+
+#[test]
+fn the_errors_box_closes_without_closing_the_window() {
+    let setup = Setup::new();
+    let mut manager = setup.manager();
+    manager.log_error("one".to_string());
+    for (code, modifiers) in [
+        (KeyCode::Esc, KeyModifiers::NONE),
+        (KeyCode::Char('c'), KeyModifiers::CONTROL),
+        (KeyCode::Char('!'), KeyModifiers::SHIFT),
+        (KeyCode::Char('q'), KeyModifiers::NONE),
+    ] {
+        keys(&mut manager, "!d");
+        assert!(press_control(&mut manager, 'q').is_continue());
+        assert!(manager.handle_event(Event::Paste("q".to_string())).is_continue());
+        assert!(matches!(manager.mode, Mode::Errors { .. }));
+        assert!(press(&mut manager, code, modifiers).is_continue());
+        assert!(matches!(manager.mode, Mode::Browse), "{code:?}");
+    }
+    assert_eq!(setup.pending(SESSION), ["a1", "a2", "a3"]);
 }
 
 #[test]

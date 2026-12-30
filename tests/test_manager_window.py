@@ -134,6 +134,18 @@ def test_restore(open_manager, store):
     assert (ids(pending), history) == (["a1", "a2", "a3", "a4"], [])
 
 
+def test_errors_box(open_manager, store, tmp_path):
+    (tmp_path / "data" / "damaged.json").write_text("{")
+    window = open_manager()
+    window.wait_for("! 1 error")
+    window.wait_for("damaged.json is not valid JSON")
+    window.send(b"!", shows="Esc closes")
+    assert "─ Errors ─" in window.screen() and "gentle-marsh" not in window.screen()
+    window.send(ESC, shows="gentle-marsh  (3)")
+    window.send(b"q")
+    window.wait_for_exit()
+
+
 @pytest.mark.parametrize("script", [None, "exec /bin/sleep 600"], ids=["missing", "slow"])
 def test_opens_without_an_answer_from_rex(open_manager, tmp_path, monkeypatch, script):
     rex = tmp_path / "silent-rex"

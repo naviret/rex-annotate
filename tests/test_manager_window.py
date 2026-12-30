@@ -1,4 +1,4 @@
-"""The Rust manager in a real terminal: a pseudo-terminal, the stand-in clipboard tools and the
+"""The manager in a real terminal: a pseudo-terminal, the stand-in clipboard tools and the
 stand-in rex."""
 import json
 import subprocess

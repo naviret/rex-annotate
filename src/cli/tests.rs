@@ -249,3 +249,78 @@ fn paste_that_cannot_press_enter_exits_1_and_is_not_repeated() {
     );
     assert_eq!(rex.event_types(), ["paste", "key"]);
 }
+
+#[test]
+fn list_shows_each_session_with_its_annotations() {
+    let dir = tempfile::tempdir().unwrap();
+    let on_block = ["--session", S, "--block", B];
+    cli(
+        dir.path(),
+        &[&["add", "--comment", "why"], &on_block[..]].concat(),
+        "one\ntwo",
+    );
+    cli(dir.path(), &[&["add", "--selection", ""], &on_block[..]].concat(), "");
+    let r = cli(dir.path(), &["list"], "");
+    let place = "9f134e / window ? / 190cc8";
+    assert_eq!(
+        r.out,
+        format!("9f134e  {S}\n  a1  {place}  \"one\"  - why\n  a2  {place}  (no selection)\n")
+    );
+    let moved = [&["move-to-history", "--ids", "a1", "a2"], &on_block[..]].concat();
+    cli(dir.path(), &moved, "");
+    assert_eq!(cli(dir.path(), &["list"], "").out, "");
+    let r = cli(dir.path(), &["list", "--history"], "");
+    let lines: Vec<&str> = r.out.lines().collect();
+    assert_eq!(lines[0], format!("9f134e  {S}"));
+    assert!(lines[1].starts_with("  p3  Pasted "), "{}", r.out);
+    assert_eq!(lines[2..], ["      a1  \"one\"  - why", "      a2  (no selection)"]);
+}
+
+#[test]
+fn render_prints_nothing_when_nothing_is_pending() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = cli(dir.path(), &["render", "--session", S], "");
+    assert_eq!((r.code, r.out.as_str()), (0, ""));
+}
+
+/// The end-to-end test's timing report reads these records.
+#[test]
+fn commands_trace_their_steps() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join(crate::trace::FILE_NAME);
+    let rex = StandInRex::new("");
+    let block = ["--session", S, "--block", B];
+    let steps = |command: &[&str]| -> Vec<String> {
+        cli(dir.path(), &[&["add"], &block[..]].concat(), "x");
+        std::fs::write(&log, "").unwrap();
+        let r = cli_with_rex(&rex.exe, dir.path(), &[command, &block[..]].concat(), "");
+        assert_eq!(r.code, 0, "{}", r.err);
+        let records = std::fs::read_to_string(&log).unwrap();
+        let step = |line: &str| {
+            let record: Value = serde_json::from_str(line).unwrap();
+            assert_eq!(record["cmd"], command[0]);
+            let name = record.get("name").unwrap_or(&record["event"]);
+            name.as_str().unwrap().to_string()
+        };
+        records.lines().map(step).collect()
+    };
+    assert_eq!(
+        steps(&["move-to-history", "--ids", "a1"]),
+        ["start", "store", "moved to history", "end"]
+    );
+    assert_eq!(
+        steps(&["paste", "--send"]),
+        [
+            "start",
+            "rex block.event",
+            "rex block.event",
+            "pasted",
+            "rex session.view",
+            "rex block.method title",
+            "rex block.method process",
+            "store",
+            "moved to history",
+            "end",
+        ]
+    );
+}

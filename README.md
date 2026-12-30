@@ -200,7 +200,7 @@ require("rex-annotate").setup{
 
 ```sh
 cargo test
-python3 -m pytest   # needs Python 3.9 or later
+python3 -m pytest
 ```
 
 Or with [mise](https://mise.jdx.dev), which sets up Rust, Python and a `.venv` with pytest:
@@ -212,7 +212,7 @@ mise run test:rust   # cargo test
 mise run lint:rust   # cargo fmt --check and clippy
 ```
 
-The pytest tests run the program's commands, and its windows in a pseudo-terminal, with temporary store directories and stand-ins for `rex` and the clipboard tools. They build the program with `cargo build` first, or use the one `$REX_ANNOTATE_RUST_BIN` names. If `luajit` or `lua` is installed they also run the Lua module, and if the real `rex` CLI is found they load a config that requires the module with `rex config check`.
+The Rust tests are unit tests. The pytest tests run the program's commands, and its windows in a pseudo-terminal, with temporary store directories and stand-ins for `rex` and the clipboard tools. They build the program with `cargo build` first, or use the one `$REX_ANNOTATE_RUST_BIN` names. If `luajit` or `lua` is installed they also run the Lua module, and if the real `rex` CLI is found they load a config that requires the module with `rex config check`.
 
 `tests/e2e/run_e2e.py` tests the installed plugin in the running Rex app on macOS. It opens a session of its own, presses ⌘A, ⌘S, ⇧⌘S and ⇧⌘A as real key presses (posted with CoreGraphics), checks the windows, the store and what was pasted, then removes the session and its store file and puts your clipboard text back. The terminal app you run it from needs Accessibility access, to post the keys, and Automation (System Events) access, to check that Rex is in front. Rex comes to the front while it runs, so don't type until it switches back (`--back-to APP`, default Ghostty).
 
@@ -230,7 +230,7 @@ mise run integration             # on Linux
 mise run integration:container   # anywhere with a container runtime
 ```
 
-CI (`.github/workflows/ci.yml`) runs the Rust and pytest tests on Linux and macOS, pytest once more on the oldest supported Python, and the headless integration test on Linux with the real `rex`. On macOS it installs the Rex app, so the tests also use the CLI inside it.
+CI (`.github/workflows/ci.yml`) runs the Rust and pytest tests on Linux and macOS, and the headless integration test on Linux with the real `rex`. On macOS it installs the Rex app, so the tests also use the CLI inside it.
 
 ### Timing log
 

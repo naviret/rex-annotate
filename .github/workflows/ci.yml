@@ -18,25 +18,17 @@ env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
 
 jobs:
-  unit:
-    name: unit (${{ matrix.os }}, Python ${{ matrix.python }})
+  pytest:
+    name: pytest (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python: ["3.12"]
-        include:
-          # The oldest Python the README promises.
-          - os: ubuntu-latest
-            python: "3.9"
     runs-on: ${{ matrix.os }}
-    env:
-      MISE_PYTHON_VERSION: ${{ matrix.python }}
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
       - run: mise run setup
-      - run: mise exec -- python -V
       # On macOS, rex comes inside the app: install it so the tests use the app's CLI.
       # LuaJIT is Lua 5.1, the version Rex runs actions in.
       - name: Install Rex and LuaJIT (macOS)
@@ -81,7 +73,7 @@ jobs:
       - run: mise run setup
       - name: Build and install into a temporary config
         run: REX_CONFIG="$RUNNER_TEMP/rex/init.lua" mise exec -- ./install.sh
-      - name: Unit tests with the real rex CLI
+      - name: pytest with the real rex CLI
         env:
           REX_ANNOTATE_RUST_BIN: ${{ github.workspace }}/bin/rex-annotate
         run: mise run test

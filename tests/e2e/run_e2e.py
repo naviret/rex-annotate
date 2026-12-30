@@ -5,10 +5,10 @@ It presses the plugin's keys the way a person does (CoreGraphics key events), so
 the actions run from the app with ctx.origin == "key". It works in a session of
 its own and removes it afterwards, with that session's store file.
 
-Needs: Rex running with rex-annotate loaded, and Accessibility (to post keys) plus
-Automation of System Events (to check Rex is in front) for the terminal app this
-runs in. While it runs, Rex comes to
-the front and keys are typed into it; don't type until it switches back.
+Needs: Rex running with rex-annotate loaded, bin/rex-annotate, which install.sh
+builds, and Accessibility (to post keys) plus Automation of System Events (to
+check Rex is in front) for the terminal app this runs in. While it runs, Rex
+comes to the front and keys are typed into it; don't type until it switches back.
 
     python3 tests/e2e/run_e2e.py [--measure N] [--keep] [--back-to APP]
 
@@ -28,12 +28,8 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-
-from rex_annotate.rexcli import find_rex  # noqa: E402
-from rex_annotate import trace  # noqa: E402
-from rex_annotate.store import Store  # noqa: E402
-
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BIN = os.path.join(ROOT, "bin", "rex-annotate")
 KEY_CODES = {"a": 0, "s": 1}
 ANNOTATE_LABEL = "rex-annotate"
 MANAGER_LABEL = "rex-annotate manager"
@@ -73,13 +69,20 @@ def post_key(code: int, mods) -> float:
     return sent
 
 
+def rex_annotate(*args) -> str:
+    if not os.path.exists(BIN):
+        raise Fail("bin/rex-annotate isn't built; run install.sh")
+    res = subprocess.run([BIN, *args], capture_output=True, text=True, timeout=20)
+    if res.returncode != 0:
+        raise Fail(res.stderr.strip())
+    return res.stdout.strip()
+
+
 class Harness:
     def __init__(self, back_to: str, keep: bool, measure: int = 0):
-        self.rex = find_rex()
-        if not self.rex:
-            raise Fail("rex CLI not found; set REX_ANNOTATE_REX")
+        self.rex = rex_annotate("rex-path")
         self.back_to, self.keep, self.measure_runs = back_to, keep, measure
-        self.session = self.block = None
+        self.session = self.block = self.store_path = None
         self.clipboard = None
         self.app = None
         self.steps: list[tuple[str, bool, str]] = []
@@ -152,6 +155,12 @@ class Harness:
             time.sleep(every)
         raise Fail(f"timed out waiting for {what}")
 
+    def store(self) -> dict:
+        if not os.path.exists(self.store_path):
+            return {"pending": [], "history": []}
+        with open(self.store_path, encoding="utf-8") as f:
+            return json.load(f)
+
     def send(self, block: str, text: str) -> None:
         self.run("send", "-s", self.session, "-b", block, text)
 
@@ -217,6 +226,7 @@ class Harness:
         self.session = out.get("session_id") or out.get("id") or (out.get("session") or {}).get("session_id")
         if not self.session:
             raise Fail(f"rex new gave no session id: {out}")
+        self.store_path = rex_annotate("path", "--session", self.session)
         self.block = self.blocks()[0]["block_id"]
         self.marker = f"E2E-MARK-{secrets.token_hex(4)}"
         time.sleep(0.6)  # let the shell print its prompt
@@ -247,7 +257,7 @@ class Harness:
     def save(self) -> str:
         self.press("s", "command")
         self.wait_block(ANNOTATE_LABEL, present=False)
-        doc = Store().load(self.session)
+        doc = self.store()
         if len(doc["pending"]) != 1:
             raise Fail(f"expected 1 pending annotation, found {len(doc['pending'])}")
         ann = doc["pending"][0]
@@ -264,7 +274,7 @@ class Harness:
         # The CLI moves the annotations to history after the paste lands.
         deadline = time.monotonic() + 5
         while True:
-            doc = Store().load(self.session)
+            doc = self.store()
             if not doc["pending"] and len(doc["history"]) == 1:
                 break
             if time.monotonic() > deadline:
@@ -294,7 +304,7 @@ class Harness:
         self.press("s", "command")
         deadline = time.monotonic() + 5
         while True:
-            doc = Store().load(self.session)
+            doc = self.store()
             if not doc["pending"] and len(doc["history"]) == 2:
                 break
             if time.monotonic() > deadline:
@@ -328,17 +338,15 @@ class Harness:
     # Measuring
 
     def measure(self) -> str:
-        store = Store()
-        path = os.path.join(store.dir, trace.FILE_NAME)
+        path = os.path.join(os.path.dirname(self.store_path), "trace.jsonl")
         created = not os.path.exists(path)
         if created:
-            os.makedirs(store.dir, mode=0o700, exist_ok=True)
             open(path, "w").close()
         offset = os.path.getsize(path)
         runs = []
         try:
             for _ in range(self.measure_runs):
-                runs.append(self.measure_once(store))
+                runs.append(self.measure_once())
             with open(path, encoding="utf-8") as f:
                 f.seek(offset)
                 records = [json.loads(line) for line in f if line.strip()]
@@ -348,7 +356,7 @@ class Harness:
         self.report = report(runs, records)
         return f"{len(runs)} runs"
 
-    def measure_once(self, store: Store) -> dict:
+    def measure_once(self) -> dict:
         self.send_key(self.block, "ctrl+c")
         self.send(self.block, "clear")
         self.send_key(self.block, "enter")
@@ -376,7 +384,7 @@ class Harness:
         self.to_rex()
         key_paste = self.press("s", "command", "shift")
         text = self.until("the pasted text", lambda: HEADING in self.capture(self.block))
-        stored = self.until("the store", lambda: not store.load(self.session)["pending"])
+        stored = self.until("the store", lambda: not self.store()["pending"])
         return {"key_a": key_a, "key_paste": key_paste,
                 "window open": (window - key_a) * 1000, "selection shown": (shown - key_a) * 1000,
                 "text in pane": (text - key_paste) * 1000, "store updated": (stored - key_paste) * 1000}
@@ -384,10 +392,10 @@ class Harness:
     def cleanup(self) -> None:
         if self.session and not self.keep:
             self.run("kill", self.session, check=False)
-            store = Store()
-            for path in (store.path(self.session), os.path.splitext(store.path(self.session))[0] + ".lock"):
-                if os.path.exists(path):
-                    os.unlink(path)
+            if self.store_path:
+                for path in (self.store_path, os.path.splitext(self.store_path)[0] + ".lock"):
+                    if os.path.exists(path):
+                        os.unlink(path)
         if self.clipboard is not None:
             subprocess.run(["pbcopy"], input=self.clipboard, check=False)
         subprocess.run(["open", "-a", self.back_to], check=False)

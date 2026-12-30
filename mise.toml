@@ -14,7 +14,7 @@ description = "Install the test tools into .venv"
 run = "uv pip install --quiet pytest"
 
 [tasks.test]
-description = "Unit tests"
+description = "Tests that run the program and the plugin from outside"
 run = "python -m pytest -q"
 
 [tasks."test:rust"]
@@ -38,5 +38,5 @@ description = "Headless integration test against a Rex server (Linux; needs rex,
 run = "python tests/integration/headless.py"
 
 [tasks."integration:container"]
-description = "Unit and integration tests in a throwaway Ubuntu container ($CONTAINER_CLI, default docker)"
+description = "pytest and integration tests in a throwaway Ubuntu container ($CONTAINER_CLI, default docker)"
 run = "sh tests/integration/run-in-container.sh"

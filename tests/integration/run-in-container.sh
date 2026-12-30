@@ -29,7 +29,7 @@ COPYFILE_DISABLE=1 tar -C "$REPO" --exclude .git --exclude __pycache__ --exclude
   start=$(date +%s)
   PATH=/usr/lib/rust-1.89/bin:$PATH REX_CONFIG=/tmp/rex/init.lua ./install.sh
   echo "build took $(( $(date +%s) - start )) s"
-  echo "=== unit tests ==="
+  echo "=== pytest ==="
   REX_ANNOTATE_RUST_BIN=/work/bin/rex-annotate python3 -m pytest -q -p no:cacheprovider
   echo "=== integration test ==="
   python3 tests/integration/headless.py

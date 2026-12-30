@@ -1,4 +1,4 @@
-"""A window of the Rust rex-annotate, running in a pseudo-terminal."""
+"""A window of rex-annotate, running in a pseudo-terminal."""
 import fcntl
 import os
 import pty

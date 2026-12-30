@@ -1,11 +1,9 @@
 use std::fs;
-use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -222,40 +220,6 @@ fn lock_serialises_writers_sharing_one_store() {
         threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
     });
     assert_all_kept(&s, made);
-}
-
-#[test]
-fn lock_is_shared_with_the_python_store() {
-    let (_tmp, s) = store();
-    fs::create_dir_all(s.dir()).unwrap();
-    let hold = "import fcntl, os, sys, time\n\
-                fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o600)\n\
-                fcntl.flock(fd, fcntl.LOCK_EX)\n\
-                print('locked', flush=True)\n\
-                time.sleep(0.5)";
-    let lock = s.lock_file_path(SESSION);
-    let Ok(mut python) = Command::new("python3")
-        .args(["-c", hold])
-        .arg(&lock)
-        .stdout(Stdio::piped())
-        .spawn()
-    else {
-        return; // no python3 here
-    };
-    let mut line = String::new();
-    BufReader::new(python.stdout.take().unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    assert_eq!(line.trim(), "locked");
-    let t = Instant::now();
-    s.add_annotation(SESSION, &block_rec(), "after python", "", None)
-        .unwrap();
-    let waited = t.elapsed();
-    python.wait().unwrap();
-    assert!(
-        waited >= Duration::from_millis(300),
-        "add did not wait for the Python lock ({waited:?})"
-    );
 }
 
 #[test]

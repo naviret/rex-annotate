@@ -489,9 +489,10 @@ impl<'a> Manager<'a> {
         let mut error = None;
         for (session_id, ids) in &deletion.ids {
             let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-            let result = self
-                .trace
-                .span("store", || self.store.delete_annotations(session_id, &ids));
+            let result = self.trace.span("store", || match self.tab {
+                Tab::Pending => self.store.delete_pending(session_id, &ids),
+                Tab::History => self.store.delete_annotations(session_id, &ids),
+            });
             match result {
                 Ok(count) => deleted += count,
                 Err(e) => {

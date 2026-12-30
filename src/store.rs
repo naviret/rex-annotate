@@ -574,6 +574,15 @@ impl Store {
         })
     }
 
+    /// Delete pending annotations. Ones that moved to history stay there.
+    pub fn delete_pending(&self, session_id: &str, ann_ids: &[&str]) -> Result<usize> {
+        self.transaction(session_id, |doc| {
+            let before = doc.pending.len();
+            doc.pending.retain(|a| !ann_ids.contains(&a.id.as_str()));
+            Ok(before - doc.pending.len())
+        })
+    }
+
     /// Delete annotations by ID from pending and from history; returns how many went.
     pub fn delete_annotations(&self, session_id: &str, ann_ids: &[&str]) -> Result<usize> {
         self.transaction(session_id, |doc| {

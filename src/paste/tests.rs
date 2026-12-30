@@ -3,7 +3,7 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use super::*;
-use crate::store::{JsonObject, SessionDoc};
+use crate::store::{SeenBlock, SessionDoc};
 use crate::system::rex::tests::StandInRex;
 
 const SESSION: &str = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e";
@@ -15,7 +15,10 @@ const OTHER_BLOCK: &str = "block:01a25b89-ba6c-7789-a541-dce7b258f87c";
 fn store() -> (TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path());
-    let block = JsonObject::from_iter([("id".to_string(), Value::from(OTHER_BLOCK))]);
+    let block = SeenBlock {
+        id: OTHER_BLOCK.to_string(),
+        ..SeenBlock::default()
+    };
     for session in [SESSION, OTHER_SESSION] {
         store.add_annotation(session, &block, "selected", "why", None).unwrap();
     }

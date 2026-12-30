@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::store::{self, Annotation, Item, SessionDoc};
-use crate::text::names::{self, text};
+use crate::text::names;
 
 pub const HEADING: &str = "## Annotations on terminal selections";
 
@@ -43,8 +43,8 @@ pub fn group_by_block<'a>(items: &[Item<'a>]) -> Vec<Item<'a>> {
 /// and the comment as a quote. `home` is shown as `~` in the cwd.
 pub fn annotation_md(n: usize, doc: &SessionDoc, ann: &Annotation, home: &str) -> String {
     let block = doc.blocks.get(&ann.block);
-    let place = names::location(&doc.session, block, &ann.block);
-    let cwd = names::tilde(text(block, "cwd"), home);
+    let place = names::location(&doc.session, doc.window_of(&ann.block), block, &ann.block);
+    let cwd = names::tilde(block.map_or("", |b| &b.cwd), home);
     let cwd = if cwd.is_empty() {
         String::new()
     } else {

@@ -208,8 +208,8 @@ fn add_asks_rex_for_names() {
     assert_eq!((r.code, r.err.as_str()), (0, ""));
     let doc = Store::new(dir.path()).load(S).unwrap();
     assert_eq!(doc.session.label, "gentle-marsh");
-    assert_eq!(doc.blocks[B]["title"], "vim main.py");
-    assert_eq!(doc.blocks[B]["cwd"], "/h/u/projects/api");
+    assert_eq!(doc.blocks[B].title, "vim main.py");
+    assert_eq!(doc.blocks[B].cwd, "/h/u/projects/api");
 }
 
 #[test]
@@ -222,8 +222,8 @@ fn add_without_a_rex_cli_saves_only_the_ids() {
     );
     assert_eq!((r.code, r.out.as_str(), r.err.as_str()), (0, "a1\n", ""));
     let doc = Store::new(dir.path()).load(S).unwrap();
-    let keys: Vec<&String> = doc.blocks[B].keys().collect();
-    assert_eq!(keys, ["seen_at"]);
+    assert_eq!(doc.blocks, BTreeMap::from([(B.to_string(), Block::default())]));
+    assert!(doc.windows.is_empty());
 }
 
 #[test]

@@ -4,7 +4,7 @@
 //! plus rename, so readers never see a half-written file. Any program that writes these
 //! files must take the same lock.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Write};
@@ -13,22 +13,19 @@ use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 pub const VERSION: u64 = 1;
-
-/// A JSON object.
-pub type JsonObject = Map<String, Value>;
 
 /// One session's file. Fields it doesn't list are ignored when reading.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionDoc {
     pub version: u64,
     pub session: Session,
-    /// Block info: what was last seen of each block, keyed by block ID, for display names.
-    /// The records are free-form (label, title, cwd, window, seen_at), so they stay JSON
-    /// objects.
-    pub blocks: BTreeMap<String, JsonObject>,
+    /// The windows the blocks are in, by window ID.
+    pub windows: BTreeMap<String, Window>,
+    /// The blocks that were annotated or pasted into, by block ID.
+    pub blocks: BTreeMap<String, Block>,
     pub pending: Vec<Annotation>,
     pub history: Vec<AnnotationHistory>,
     pub next_id: u64,
@@ -38,6 +35,34 @@ pub struct SessionDoc {
 pub struct Session {
     pub id: String,
     pub label: String,
+}
+
+/// What was last seen of a window. An empty label isn't known.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Window {
+    pub label: String,
+    /// Its position in the session, from 1; left out of the file if it isn't known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<u64>,
+}
+
+/// What was last seen of a block. Empty fields aren't known.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Block {
+    /// Its window's ID; left out of the file if it isn't known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+    pub label: String,
+    pub title: String,
+    pub cwd: String,
+}
+
+/// A block and its window as Rex shows them, to save in a session's file.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SeenBlock {
+    pub id: String,
+    pub block: Block,
+    pub window: Window,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -63,7 +88,7 @@ pub struct AnnotationHistory {
     pub annotations: Vec<Annotation>,
 }
 
-/// An annotation together with the session file it belongs to, which holds its block info.
+/// An annotation together with the session file it belongs to, which holds its block and window.
 pub type Item<'a> = (&'a SessionDoc, &'a Annotation);
 
 impl SessionDoc {
@@ -74,6 +99,7 @@ impl SessionDoc {
                 id: session_id.to_string(),
                 ..Session::default()
             },
+            windows: BTreeMap::new(),
             blocks: BTreeMap::new(),
             pending: Vec::new(),
             history: Vec::new(),
@@ -87,26 +113,21 @@ impl SessionDoc {
         format!("{prefix}{n}")
     }
 
-    /// Set the session's label, unless `label` is missing or empty.
-    fn set_session_label(&mut self, label: Option<&str>) {
-        if let Some(label) = label.filter(|l| !l.is_empty()) {
-            self.session.label = label.to_string();
-        }
-    }
-
-    /// Merge what is seen of a block now into its block info and stamp `seen_at`. Empty
-    /// and null values don't overwrite what is known; a block without an `id` is ignored.
-    fn update_block_info(&mut self, block: &JsonObject, now: impl FnOnce() -> String) {
-        let Some(id) = block.get("id").and_then(Value::as_str).filter(|id| !id.is_empty()) else {
+    /// Save what is seen of a block and its window. What isn't known of them stays as it is.
+    fn update_block(&mut self, seen: &SeenBlock) {
+        if seen.id.is_empty() {
             return;
-        };
-        let rec = self.blocks.entry(id.to_string()).or_default();
-        for (key, value) in block {
-            if key != "id" && !value.is_null() && value.as_str() != Some("") {
-                rec.insert(key.clone(), value.clone());
-            }
         }
-        rec.insert("seen_at".to_string(), Value::String(now()));
+        let block = self.blocks.entry(seen.id.clone()).or_default();
+        update(&mut block.label, &seen.block.label);
+        update(&mut block.title, &seen.block.title);
+        update(&mut block.cwd, &seen.block.cwd);
+        if let Some(window_id) = &seen.block.window {
+            block.window = Some(window_id.clone());
+            let window = self.windows.entry(window_id.clone()).or_default();
+            update(&mut window.label, &seen.window.label);
+            window.index = seen.window.index.or(window.index);
+        }
     }
 
     /// The pending annotations, in the order they are stored.
@@ -123,9 +144,21 @@ impl SessionDoc {
             .collect()
     }
 
-    /// The window ID recorded for a block, if any.
-    pub fn block_window_id(&self, block_id: &str) -> Option<&str> {
-        self.blocks.get(block_id)?.get("window")?.get("id")?.as_str()
+    /// The ID of a block's window, if it is known.
+    pub fn window_id_of(&self, block_id: &str) -> Option<&str> {
+        self.blocks.get(block_id)?.window.as_deref()
+    }
+
+    /// A block's window, if it is known.
+    pub fn window_of(&self, block_id: &str) -> Option<&Window> {
+        self.windows.get(self.window_id_of(block_id)?)
+    }
+}
+
+/// Replace `known` with `seen`, unless that is empty.
+fn update(known: &mut String, seen: &str) {
+    if !seen.is_empty() {
+        *known = seen.to_string();
     }
 }
 
@@ -413,13 +446,15 @@ impl Store {
     }
 
     /// Run `f` on the session's document under its lock, and write the document back
-    /// if `f` succeeded and changed it.
+    /// if `f` succeeded and changed it, without the windows that no block is in any more.
     pub fn transaction<T>(&self, session_id: &str, f: impl FnOnce(&mut SessionDoc) -> Result<T>) -> Result<T> {
         let _lock = self.lock_session(session_id)?;
         let mut doc = self.read_file(session_id)?;
         let before = doc.clone();
         let out = f(&mut doc)?;
         if doc != before {
+            let used: HashSet<&String> = doc.blocks.values().filter_map(|b| b.window.as_ref()).collect();
+            doc.windows.retain(|id, _| used.contains(id));
             self.write_file(session_id, &doc)?;
         }
         Ok(out)
@@ -486,21 +521,20 @@ impl Store {
     pub fn add_annotation(
         &self,
         session_id: &str,
-        block: &JsonObject,
+        block: &SeenBlock,
         selection: &str,
         comment: &str,
         session_label: Option<&str>,
     ) -> Result<Annotation> {
-        let block_id = match block.get("id").and_then(Value::as_str) {
-            Some(id) if !id.is_empty() => id.to_string(),
-            _ => return Err(StoreError::NoBlockId),
-        };
+        if block.id.is_empty() {
+            return Err(StoreError::NoBlockId);
+        }
         self.transaction(session_id, |doc| {
-            doc.set_session_label(session_label);
-            doc.update_block_info(block, || (self.clock)());
+            update(&mut doc.session.label, session_label.unwrap_or_default());
+            doc.update_block(block);
             let ann = Annotation {
                 id: doc.new_id("a"),
-                block: block_id,
+                block: block.id.clone(),
                 captured_at: (self.clock)(),
                 selection: selection.to_string(),
                 comment: comment.to_string(),
@@ -559,7 +593,7 @@ impl Store {
                 .iter()
                 .map(|a| {
                     block_id.is_none_or(|b| a.block == b)
-                        && window_id.is_none_or(|w| doc.block_window_id(&a.block) == Some(w))
+                        && window_id.is_none_or(|w| doc.window_id_of(&a.block) == Some(w))
                 })
                 .collect();
             let mut scope = in_scope.iter();
@@ -569,7 +603,7 @@ impl Store {
     }
 
     /// Move pending annotations, in the order given, into one history entry for a paste
-    /// into block `pasted_into`. `into_block` updates that block's info. None if
+    /// into block `pasted_into`. `into_block` is what is seen of that block, to save. None if
     /// none of the IDs is pending.
     pub fn move_to_history(
         &self,
@@ -578,11 +612,11 @@ impl Store {
         pasted_into: &str,
         pressed_enter: bool,
         pasted_into_name: &str,
-        into_block: Option<&JsonObject>,
+        into_block: Option<&SeenBlock>,
     ) -> Result<Option<AnnotationHistory>> {
         self.transaction(session_id, |doc| {
             if let Some(block) = into_block {
-                doc.update_block_info(block, || (self.clock)());
+                doc.update_block(block);
             }
             let mut moved = Vec::new();
             for id in ann_ids {

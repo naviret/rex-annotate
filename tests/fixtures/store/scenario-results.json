@@ -2,21 +2,21 @@
   {
     "id": "a1",
     "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-    "captured_at": "2026-12-20T08:00:01Z",
+    "captured_at": "2026-12-20T08:00:00Z",
     "selection": "$ make test\n\tFAIL \u001b[31mtest_paste\u001b[0m ✗\nbell\u0007 del   ok 🎉 café",
     "comment": "why does \"make\" print \\ here?"
   },
   {
     "id": "a2",
     "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-    "captured_at": "2026-12-20T08:00:03Z",
+    "captured_at": "2026-12-20T08:00:01Z",
     "selection": "second",
     "comment": ""
   },
   {
     "id": "a3",
     "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-    "captured_at": "2026-12-20T08:00:05Z",
+    "captured_at": "2026-12-20T08:00:02Z",
     "selection": "pasted one",
     "comment": "sent already"
   },
@@ -24,7 +24,7 @@
   false,
   {
     "id": "p4",
-    "pasted_at": "2026-12-20T08:00:08Z",
+    "pasted_at": "2026-12-20T08:00:04Z",
     "pasted_into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
     "pasted_into_name": "gentle-marsh / tab 1 / claude",
     "pressed_enter": true,
@@ -32,7 +32,7 @@
       {
         "id": "a3",
         "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-        "captured_at": "2026-12-20T08:00:05Z",
+        "captured_at": "2026-12-20T08:00:02Z",
         "selection": "pasted one",
         "comment": "sent already"
       }
@@ -41,27 +41,27 @@
   {
     "id": "a5",
     "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-    "captured_at": "2026-12-20T08:00:10Z",
+    "captured_at": "2026-12-20T08:00:05Z",
     "selection": "merges into the block info",
     "comment": ""
   },
   {
     "id": "a6",
     "block": "block:01a25b89-ba6c-7789-a541-dce7b258aaaa",
-    "captured_at": "2026-12-20T08:00:12Z",
+    "captured_at": "2026-12-20T08:00:06Z",
     "selection": "ERROR timeout",
     "comment": "is this the same failure?"
   },
   {
     "id": "a7",
     "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-    "captured_at": "2026-12-20T08:00:14Z",
+    "captured_at": "2026-12-20T08:00:07Z",
     "selection": "third",
     "comment": "goes and comes back"
   },
   {
     "id": "p8",
-    "pasted_at": "2026-12-20T08:00:15Z",
+    "pasted_at": "2026-12-20T08:00:08Z",
     "pasted_into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
     "pasted_into_name": "",
     "pressed_enter": false,
@@ -69,14 +69,14 @@
       {
         "id": "a7",
         "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-        "captured_at": "2026-12-20T08:00:14Z",
+        "captured_at": "2026-12-20T08:00:07Z",
         "selection": "third",
         "comment": "goes and comes back"
       },
       {
         "id": "a1",
         "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-        "captured_at": "2026-12-20T08:00:01Z",
+        "captured_at": "2026-12-20T08:00:00Z",
         "selection": "$ make test\n\tFAIL \u001b[31mtest_paste\u001b[0m ✗\nbell\u0007 del   ok 🎉 café",
         "comment": "why does \"make\" print \\ here?"
       }
@@ -90,7 +90,7 @@
   {
     "id": "a9",
     "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-    "captured_at": "2026-12-20T08:00:17Z",
+    "captured_at": "2026-12-20T08:00:09Z",
     "selection": "after the clear",
     "comment": ""
   },

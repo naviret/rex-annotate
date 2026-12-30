@@ -7,6 +7,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::json;
 
 use super::*;
+use crate::system::rex::seen_block;
 
 const SESSION: &str = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e";
 const BLOCK: &str = "block:01a25b89-ba6c-7789-a541-dce7b2190cc8";
@@ -16,8 +17,8 @@ fn window(selection: &str) -> AnnotateWindow {
         id: SESSION.to_string(),
         label: "gentle-marsh".to_string(),
     };
-    let block = json!({"id": BLOCK, "label": "shell", "cwd": "/srv/api", "window": {"label": "", "index": 2}});
-    let mut window = AnnotateWindow::new(session, block.as_object().unwrap().clone(), 3);
+    let block = json!({"label": "shell", "cwd": "/srv/api", "window": {"label": "", "index": 2}});
+    let mut window = AnnotateWindow::new(session, seen_block(BLOCK, block.as_object().unwrap()), 3);
     window.set_selection(Ok(selection.to_string()));
     window
 }
@@ -260,7 +261,7 @@ fn saves_the_annotation() {
     assert!(window.save(&store, &no_trace(&store)));
     let doc = store.load(SESSION).unwrap();
     assert_eq!(doc.session.label, "gentle-marsh");
-    assert_eq!(doc.blocks[BLOCK]["cwd"], "/srv/api");
+    assert_eq!(doc.blocks[BLOCK].cwd, "/srv/api");
     assert_eq!(doc.pending.len(), 1);
     assert_eq!(doc.pending[0].block, BLOCK);
     assert_eq!(doc.pending[0].selection, "make test\r\nFAILED\n");

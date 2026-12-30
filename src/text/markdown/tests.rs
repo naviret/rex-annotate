@@ -23,9 +23,10 @@ fn read(name: &str) -> String {
 fn doc() -> SessionDoc {
     session_doc(json!({
         "session": {"id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e", "label": "gentle-marsh"},
+        "windows": {"window:1": {"label": "Window 1", "index": 1}, "window:2": {"label": "review", "index": 2}},
         "blocks": {
-            BLOCK: {"label": "shell", "title": "", "cwd": "/h/u/projects/api", "window": {"label": "Window 1", "index": 1}},
-            OTHER_BLOCK: {"label": "claude", "cwd": "/srv", "window": {"label": "review", "index": 2}},
+            BLOCK: {"window": "window:1", "label": "shell", "cwd": "/h/u/projects/api"},
+            OTHER_BLOCK: {"window": "window:2", "label": "claude", "cwd": "/srv"},
         },
         "pending": [
             {"id": "a1", "block": BLOCK, "captured_at": "2026-12-19T10:00:00Z", "selection": "make test\nFAILED\n", "comment": "why?"},

@@ -15,8 +15,10 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::paste::{self, PasteError};
-use crate::store::{self, Annotation, AnnotationHistory, JsonObject, Session, SessionDoc, Store, StoreError};
-use crate::system::rex::{self, Rex, RexError};
+use crate::store::{
+    self, Annotation, AnnotationHistory, Block, SeenBlock, Session, SessionDoc, Store, StoreError, Window,
+};
+use crate::system::rex::{self, JsonObject, Rex, RexError};
 use crate::text::collapse::first_lines;
 use crate::text::time::short_time_now;
 use crate::text::{markdown, names};
@@ -449,7 +451,8 @@ fn read_text(stdin: &mut dyn Read) -> Result<String> {
 #[derive(Serialize)]
 struct ListedSession<'a> {
     session: &'a Session,
-    blocks: &'a BTreeMap<String, JsonObject>,
+    windows: &'a BTreeMap<String, Window>,
+    blocks: &'a BTreeMap<String, Block>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pending: Option<&'a [Annotation]>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -470,6 +473,7 @@ fn list(args: &ListArgs, store: &Store, io: &mut Io) -> Result<u8> {
     if args.json {
         let listed = docs.iter().map(|doc| ListedSession {
             session: &doc.session,
+            windows: &doc.windows,
             blocks: &doc.blocks,
             pending: (!args.history).then_some(&doc.pending),
             history: args.history.then_some(&doc.history),
@@ -497,8 +501,8 @@ fn list_pending(doc: &SessionDoc, io: &mut Io) -> io::Result<()> {
     }
     session_line(&doc.session, io)?;
     for ann in &doc.pending {
-        let block = doc.blocks.get(&ann.block);
-        let place = names::location(&doc.session, block, &ann.block);
+        let (window, block) = (doc.window_of(&ann.block), doc.blocks.get(&ann.block));
+        let place = names::location(&doc.session, window, block, &ann.block);
         writeln!(io.out, "  {}  {place}  {}", ann.id, first_lines(ann, MAX_LINE_CHARS))?;
     }
     Ok(())
@@ -552,7 +556,7 @@ fn render(args: &RenderArgs, store: &Store, io: &mut Io) -> Result<u8> {
 fn move_to_history(args: &MoveArgs, store: &Store, trace: &Trace, io: &mut Io) -> Result<u8> {
     let given = args.context.as_ref();
     let (session, block) = given_records(given.unwrap_or(&JsonObject::new()), &args.block.id);
-    let name = names::location(&session, Some(&block), &args.block.id);
+    let name = names::location(&session, Some(&block.window), Some(&block.block), &args.block.id);
     let ids: Vec<&str> = args.ids.iter().map(String::as_str).collect();
     let into_block = given.map(|_| &block);
     let entry = trace.span("store", || {
@@ -563,16 +567,15 @@ fn move_to_history(args: &MoveArgs, store: &Store, trace: &Trace, io: &mut Io) -
     print_line(io, json!({"moved": moved, "into_name": name}))
 }
 
-/// The session and block records in `--context`, with `block_id` as the block's ID. Session
+/// The session and the block in `--context`, with `block_id` as the block's ID. Session
 /// fields that aren't strings count as missing.
-fn given_records(given: &JsonObject, block_id: &str) -> (Session, JsonObject) {
+fn given_records(given: &JsonObject, block_id: &str) -> (Session, SeenBlock) {
     let record = |key: &str| given.get(key).and_then(Value::as_object);
     let session = Session {
-        id: names::text(record("session"), "id").to_string(),
-        label: names::text(record("session"), "label").to_string(),
+        id: rex::text(record("session"), "id").to_string(),
+        label: rex::text(record("session"), "label").to_string(),
     };
-    let mut block = record("block").cloned().unwrap_or_default();
-    block.insert("id".to_string(), Value::from(block_id));
+    let block = rex::seen_block(block_id, record("block").unwrap_or(&JsonObject::new()));
     (session, block)
 }
 

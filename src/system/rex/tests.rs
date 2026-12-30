@@ -138,18 +138,13 @@ fn context_has_names_window_and_cwd() {
     let (rex, trace) = (StandInRex::new(""), no_trace());
     let (session, block) = Rex::new(Some(rex.exe.clone()), &trace).context(SESSION, BLOCK);
     assert_eq!((session.id.as_str(), session.label.as_str()), (SESSION, "gentle-marsh"));
-    // The order is the one the store file gets.
-    assert_eq!(
-        Value::Object(block).to_string(),
-        json!({
-            "id": BLOCK,
-            "label": "shell",
-            "window": {"id": "window:2", "label": "api", "index": 2},
-            "title": "vim main.py",
-            "cwd": "/h/u/projects/api",
-        })
-        .to_string()
-    );
+    let expected = json!({
+        "label": "shell", "title": "vim main.py", "cwd": "/h/u/projects/api",
+        "window": {"id": "window:2", "label": "api", "index": 2},
+    });
+    assert_eq!(block, seen_block(BLOCK, expected.as_object().unwrap()));
+    assert_eq!(block.block.window.as_deref(), Some("window:2"));
+    assert_eq!((block.window.label.as_str(), block.window.index), ("api", Some(2)));
     let calls = rex.calls();
     assert_eq!(
         calls[0],
@@ -174,12 +169,10 @@ fn context_keeps_what_the_working_calls_told() {
     let rex = StandInRex::new(r#"case "$*" in *session.view*) exit 1;; esac"#);
     let (session, block) = Rex::new(Some(rex.exe.clone()), &trace).context(SESSION, BLOCK);
     assert_eq!(session.label, "");
-    assert_eq!(
-        Value::Object(block),
-        json!({"id": BLOCK, "title": "vim main.py", "cwd": "/h/u/projects/api"})
-    );
+    let expected = json!({"title": "vim main.py", "cwd": "/h/u/projects/api"});
+    assert_eq!(block, seen_block(BLOCK, expected.as_object().unwrap()));
     let (_, block) = Rex::new(None, &trace).context(SESSION, BLOCK);
-    assert_eq!(Value::Object(block), json!({"id": BLOCK, "cwd": ""}));
+    assert_eq!(block, seen_block(BLOCK, &JsonObject::new()));
 }
 
 #[test]

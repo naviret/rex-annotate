@@ -28,6 +28,7 @@ def test_add_list_render(run, data_dir, fake_rex):
     r = run(data_dir, "list", "--json")
     doc = json.loads(r.stdout)[0]
     assert doc["blocks"][BLOCK]["title"] == "vim main.py"
+    assert doc["windows"] == {doc["blocks"][BLOCK]["window"]: {"label": "api", "index": 2}}
 
 
 def test_add_without_rex(run, data_dir):

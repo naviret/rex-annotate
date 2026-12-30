@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use crate::store::{JsonObject, expand_home};
+use crate::store::expand_home;
 
 pub const FILE_NAME: &str = "trace.jsonl";
 
@@ -81,7 +81,7 @@ struct Record<'a> {
     pid: u32,
     event: &'a str,
     #[serde(flatten)]
-    fields: JsonObject,
+    fields: Map<String, Value>,
 }
 
 /// One record as a line of JSON.
@@ -110,7 +110,7 @@ fn round(x: f64, digits: i32) -> f64 {
 mod tests {
     use super::*;
 
-    fn records(path: &Path) -> Vec<JsonObject> {
+    fn records(path: &Path) -> Vec<Map<String, Value>> {
         std::fs::read_to_string(path)
             .unwrap()
             .lines()

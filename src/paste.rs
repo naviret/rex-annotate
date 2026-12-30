@@ -68,10 +68,10 @@ pub fn paste(
 
     let pressed_enter = press_enter && enter_error.is_none();
     let (session, block) = rex.context(session_id, block_id);
-    let into_name = names::location(&session, Some(&block), block_id);
+    let into_name = names::location(&session, Some(&block.window), Some(&block.block), block_id);
     let mut moved = 0;
     for (from_session, ids) in annotation_ids_by_session(items) {
-        // The block's info belongs in its own session's file only.
+        // The block's record belongs in its own session's file only.
         let into_block = (from_session == session_id).then_some(&block);
         let entry = trace
             .span("store", || {

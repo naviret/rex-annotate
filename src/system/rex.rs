@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::names::text;
-use crate::process;
 use crate::store::{self, JsonObject, Session};
+use crate::system::process;
+use crate::text::names::text;
 use crate::trace::Trace;
 
 /// Where the Rex app keeps the server it runs, under the home folder.

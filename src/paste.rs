@@ -4,10 +4,9 @@ use std::fmt;
 
 use serde_json::Value;
 
-use crate::markdown;
-use crate::names;
-use crate::rex::{Rex, RexError};
 use crate::store::{self, Item, Store, StoreError};
+use crate::system::rex::{Rex, RexError};
+use crate::text::{markdown, names};
 use crate::trace::Trace;
 
 /// A paste that reached the block.

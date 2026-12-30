@@ -223,7 +223,7 @@ Set `REX_ANNOTATE_TRACE` to a file, or create `trace.jsonl` in the store folder,
 
 ## Learnings
 
-[LEARNINGS.md](LEARNINGS.md) explains the surprises behind some of the design: why the clipboard tool's output goes to `/dev/null`, why Option keys wait 50 ms, why the Rex calls are made in Lua, and how the end-to-end test presses keys.
+[LEARNINGS.md](docs/LEARNINGS.md) explains the surprises behind some of the design: why the clipboard tool's output goes to `/dev/null`, why Option keys wait 50 ms, why the Rex calls are made in Lua, and how the end-to-end test presses keys.
 
 ## License
 

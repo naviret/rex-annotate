@@ -1,6 +1,8 @@
 //! The manager window: every session's annotations as a tree, to edit, copy, paste, delete
 //! and restore.
 
+mod tree;
+
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::ops::ControlFlow;
@@ -12,22 +14,21 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Padding};
 
-use crate::clipboard;
-use crate::collapse::collapse;
-use crate::comment_box::CommentBox;
-use crate::draw::{
+use crate::paste::{self, PasteError};
+use crate::store::{self, Annotation, Item, SessionDoc, Store};
+use crate::system::clipboard;
+use crate::system::rex::Rex;
+use crate::text::collapse::collapse;
+use crate::text::time::short_time_now_with_seconds;
+use crate::text::{markdown, names};
+use crate::trace::Trace;
+use crate::windows::comment_box::CommentBox;
+use crate::windows::draw::{
     ACCENT, COMMENT, DIM, MARK, WARNING, draw_line, draw_message, draw_selection_line, fit, message_rows, take_bottom,
     take_top, wrap,
 };
-use crate::markdown;
-use crate::names;
-use crate::paste::{self, PasteError};
-use crate::rex::Rex;
-use crate::store::{self, Annotation, Item, SessionDoc, Store};
-use crate::terminal::{Screen, is_cancel, is_control};
-use crate::time::short_time_now_with_seconds;
-use crate::trace::Trace;
-use crate::tree::{self, Folds, Node, NodeKey, NodeKind, Part, Row, Tab};
+use crate::windows::manager::tree::{Folds, Node, NodeKey, NodeKind, Part, Row, Tab};
+use crate::windows::terminal::{Screen, is_cancel, is_control};
 
 const HELP: [&str; 11] = [
     "e edit",

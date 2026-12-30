@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use super::*;
-use crate::rex::tests::StandInRex;
+use crate::system::rex::tests::StandInRex;
 
 struct Ran {
     code: u8,

@@ -8,9 +8,9 @@ windows with `rex send` and `rex send-key`. Everything it starts is stopped and
 removed at the end.
 
 Needs bin/rex-annotate, which install.sh builds, and on PATH: rex, Xvfb, xclip,
-python3 (3.9+).
+python3.
 
-    python3 tests/integration/headless.py [--keep]
+    python3 tests/integration/headless/run.py [--keep]
 
 It refuses to run outside Linux, so it never reaches a Rex server on a desktop.
 """
@@ -27,11 +27,8 @@ import sys
 import tempfile
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 BIN = os.path.join(ROOT, "bin", "rex-annotate")
-sys.path.insert(0, ROOT)
-
-from rex_annotate.store import Store  # noqa: E402
 
 ANNOTATE_LABEL = "rex-annotate"
 MANAGER_LABEL = "rex-annotate manager"
@@ -66,7 +63,7 @@ class Harness:
         self.config = os.path.join(self.tmp, "config", "rex", "init.lua")
         self.socket = os.path.join(self.tmp, "server.sock")
         self.procs: list[subprocess.Popen] = []
-        self.session = self.block = None
+        self.session = self.block = self.store_path = None
         self.steps: list[tuple[str, bool, str]] = []
         self.env = dict(os.environ)
         for name in ("REX_CONFIG", "REX_BLOCK", "REX_CLIENT", "REX_ANNOTATE_DIR", "WAYLAND_DISPLAY"):
@@ -135,6 +132,12 @@ class Harness:
         except OSError:
             return ""
 
+    def rex_annotate(self, *args) -> str:
+        r = subprocess.run([BIN, "--data-dir", self.data, *args], env=self.env, capture_output=True, text=True, timeout=20)
+        if r.returncode != 0:
+            raise Fail(f"rex-annotate {args[0]}: {r.stderr.strip()}")
+        return r.stdout.strip()
+
     # Rex views
 
     def blocks(self) -> list[dict]:
@@ -182,7 +185,10 @@ class Harness:
         return code, result, err.strip()
 
     def store(self) -> dict:
-        return Store(self.data).load(self.session)
+        if not os.path.exists(self.store_path):
+            return {"pending": [], "history": []}
+        with open(self.store_path, encoding="utf-8") as f:
+            return json.load(f)
 
     def wait_store(self, pending: int, history: int, timeout: float = 5.0) -> dict:
         deadline = time.monotonic() + timeout
@@ -239,6 +245,7 @@ class Harness:
         out = json.loads(self.out("new", "it-" + secrets.token_hex(3), "--json"))
         self.session = out["session_id"]
         self.block = out["initial_windows"][0]["block_ids"][0]
+        self.store_path = self.rex_annotate("path", "--session", self.session)
         self.marker = f"IT-MARK-{secrets.token_hex(4)}"
         time.sleep(0.5)  # let the shell print its prompt
         self.send(self.block, f"echo {self.marker}")
@@ -252,11 +259,7 @@ class Harness:
         got = self.clipboard_get()
         if got != self.selection:
             raise Fail(f"clipboard reads back {got!r}")
-        from rex_annotate import clipboard
-        text, tool = clipboard.read(env=self.env)
-        if text != self.selection:
-            raise Fail(f"rex_annotate.clipboard.read gave {text!r} via {tool}")
-        return f"seeded {len(self.selection)} chars, read back via {tool}"
+        return f"seeded {len(self.selection)} chars"
 
     def open_annotate(self) -> str:
         code, result, err = self.do("rex_annotate")
@@ -299,10 +302,8 @@ class Harness:
         return f"{result.get('message', '')!s}; moved to history"
 
     def add(self, comment: str) -> None:
-        r = subprocess.run([BIN, "--data-dir", self.data, "add", "--session", self.session, "--block", self.block,
-                            "--comment", comment, "--selection", "picked text"], env=self.env, capture_output=True, timeout=20)
-        if r.returncode != 0:
-            raise Fail(f"rex-annotate add: {r.stderr.decode().strip()}")
+        self.rex_annotate("add", "--session", self.session, "--block", self.block,
+                          "--comment", comment, "--selection", "picked text")
 
     def send_enter(self) -> str:
         # A second annotation through the CLI, then paste-and-send into cat.
@@ -358,10 +359,7 @@ class Harness:
 
     def manager_copy(self) -> str:
         # Restore the last paste, then copy the session's pending annotations with c.
-        r = subprocess.run([BIN, "--data-dir", self.data, "restore-from-history", "--session", self.session,
-                            "--ids", "a1"], env=self.env, capture_output=True, timeout=20)
-        if r.returncode != 0:
-            raise Fail(f"rex-annotate restore-from-history: {r.stderr.decode().strip()}")
+        self.rex_annotate("restore-from-history", "--session", self.session, "--ids", "a1")
         self.clipboard_set("before copy")
         self.do("rex_annotate_manager")
         layer = self.wait_block(MANAGER_LABEL)
@@ -429,14 +427,14 @@ def main() -> int:
     p.add_argument("--keep", action="store_true", help="keep the temporary directory and its logs")
     a = p.parse_args()
     if not sys.platform.startswith("linux"):
-        print("headless.py runs on Linux only (it starts its own Rex server and X server)", file=sys.stderr)
+        print("The headless test runs on Linux only (it starts its own Rex server and X server)", file=sys.stderr)
         return 2
     for tool in ("rex", "Xvfb", "xclip"):
         if not shutil.which(tool):
-            print(f"headless.py: {tool} not found on PATH", file=sys.stderr)
+            print(f"headless test: {tool} not found on PATH", file=sys.stderr)
             return 2
     if not os.path.exists(BIN):
-        print("headless.py: bin/rex-annotate isn't built; run install.sh", file=sys.stderr)
+        print("headless test: bin/rex-annotate isn't built; run install.sh", file=sys.stderr)
         return 2
     return Harness(a.keep).main()
 

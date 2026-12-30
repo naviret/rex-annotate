@@ -176,6 +176,7 @@ fn unparseable_times_come_first_in_input_order() {
         note_at("dated", BLOCK, "2026-12-20T09:00:00Z"),
         note_at("garbled", BLOCK, "yesterday"),
         note_at("empty", BLOCK, ""),
+        note_at("no offset", BLOCK, "2026-12-20T10:00:00"),
     ]);
-    assert_eq!(got, ["garbled", "empty", "dated"]);
+    assert_eq!(got, ["garbled", "empty", "no offset", "dated"]);
 }

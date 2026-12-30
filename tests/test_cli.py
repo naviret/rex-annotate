@@ -1,29 +1,20 @@
-"""The CLI, run on both the Python program and the Rust one."""
+"""The rex-annotate commands."""
 import json
 import os
 import subprocess
 
 import pytest
 
-from conftest import BLOCK, OTHER_BLOCK, PYTHON_CLI, SESSION, WINDOW
+from conftest import BLOCK, OTHER_BLOCK, SESSION, WINDOW
 
 
-class Cli:
-    def __init__(self, argv):
-        self.argv = argv
+@pytest.fixture
+def run(rust_bin):
+    def run_(data_dir, *args, stdin="", env=None):
+        return subprocess.run([rust_bin, "--data-dir", data_dir, *args], input=stdin,
+                              capture_output=True, text=True, env={**os.environ, **(env or {})})
 
-    def __call__(self, data_dir, *args, stdin="", env=None):
-        e = dict(os.environ)
-        e.update(env or {})
-        return subprocess.run([*self.argv, "--data-dir", data_dir, *args], input=stdin,
-                              capture_output=True, text=True, env=e)
-
-
-@pytest.fixture(params=["python", "rust"])
-def run(request):
-    if request.param == "python":
-        return Cli(PYTHON_CLI)
-    return Cli([request.getfixturevalue("rust_bin")])
+    return run_
 
 
 def test_add_list_render(run, data_dir, fake_rex):
@@ -94,7 +85,9 @@ def test_edit_delete_clear_restore_from_history(run, data_dir, fake_rex):
     entry = json.loads(run(data_dir, "list", "--history", "--json").stdout)[0]["history"][0]
     assert run(data_dir, "restore-from-history", "--session", SESSION, "--paste", entry["id"]).stdout.strip() == "2"
     assert run(data_dir, "clear", "--session", SESSION, "--block", OTHER_BLOCK).stdout.strip() == "0"
-    assert run(data_dir, "clear", "--session", SESSION).stdout.strip() == "2"
+    assert run(data_dir, "clear", "--session", SESSION, "--window", WINDOW).stdout.strip() == "2"
+    run(data_dir, "add", "--session", SESSION, "--block", BLOCK, "--selection", "d")
+    assert run(data_dir, "clear", "--session", SESSION).stdout.strip() == "1"
 
 
 def test_path(run, data_dir):
@@ -106,9 +99,9 @@ def test_rex_path(run, data_dir, fake_rex):
     assert run(data_dir, "rex-path").stdout.strip() == fake_rex.exe
 
 
-def test_store_dir_from_env(run, tmp_path, fake_rex):
+def test_store_dir_from_env(rust_bin, tmp_path, fake_rex):
     e = dict(os.environ, REX_ANNOTATE_DIR=str(tmp_path / "envdir"))
-    subprocess.run([*run.argv, "add", "--session", SESSION, "--block", BLOCK, "--selection", "x"],
+    subprocess.run([rust_bin, "add", "--session", SESSION, "--block", BLOCK, "--selection", "x"],
                    env=e, check=True, capture_output=True)
     assert os.listdir(tmp_path / "envdir")
 

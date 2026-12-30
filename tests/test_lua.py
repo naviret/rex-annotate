@@ -6,7 +6,6 @@ import subprocess
 import pytest
 
 from conftest import BLOCK, OTHER_BLOCK, ROOT, SESSION, WINDOW
-from rex_annotate.rexcli import find_rex
 
 LUA = os.path.join(ROOT, "lua", "rex-annotate", "init.lua")
 # Runs the annotate action for a block with a stand-in for Rex's Lua API, whose session.view answers
@@ -59,10 +58,11 @@ def test_lua_syntax():
     pytest.skip("no Lua interpreter (luac, luajit or lua) on PATH")
 
 
-def test_rex_config_check(tmp_path):
-    rex = find_rex()
-    if not rex:
-        pytest.skip("rex CLI not found")
+def test_rex_config_check(tmp_path, rust_bin):
+    found = subprocess.run([rust_bin, "rex-path"], capture_output=True, text=True)
+    if found.returncode != 0:
+        pytest.skip(found.stderr.strip())
+    rex = found.stdout.strip()
     os.symlink(os.path.join(ROOT, "lua", "rex-annotate"), tmp_path / "rex-annotate")
     (tmp_path / "init.lua").write_text('require("rex-annotate").setup{ keys = { paste = false } }\n')
     r = subprocess.run([rex, "--autostart=false", "config", "check", str(tmp_path / "init.lua")],

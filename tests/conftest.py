@@ -9,15 +9,11 @@ import textwrap
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
 
 SESSION = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e"
 WINDOW = "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3"
 BLOCK = "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
 OTHER_BLOCK = "block:01a25b89-ba6c-7789-a541-dce7b258f87c"
-# Runs the Python CLI.
-PYTHON_CLI = [sys.executable, "-c",
-              f"import sys; sys.path.insert(0, {ROOT!r}); from rex_annotate.cli import main; sys.exit(main())"]
 
 FAKE_REX = textwrap.dedent('''\
     #!{python}
@@ -41,11 +37,11 @@ FAKE_REX = textwrap.dedent('''\
 
 @pytest.fixture(scope="session")
 def rust_bin():
-    """The Rust rex-annotate binary: $REX_ANNOTATE_RUST_BIN, else built once with cargo."""
+    """The rex-annotate binary: $REX_ANNOTATE_RUST_BIN, else built once with cargo."""
     if os.environ.get("REX_ANNOTATE_RUST_BIN"):
         return os.environ["REX_ANNOTATE_RUST_BIN"]
     if not shutil.which("cargo"):
-        pytest.skip("cargo not found, so there is no Rust binary to test")
+        pytest.skip("cargo not found, so there is no rex-annotate to test")
     subprocess.run(["cargo", "build", "--quiet"], cwd=ROOT, check=True)
     target = os.path.join(ROOT, os.environ.get("CARGO_TARGET_DIR") or "target")
     return os.path.join(target, "debug", "rex-annotate")
@@ -120,7 +116,7 @@ def clipboard(tmp_path):
 
 @pytest.fixture
 def open_terminal_window(tmp_path, rust_bin, fake_rex, clipboard):
-    """Opens a window of the Rust binary for BLOCK in a pseudo-terminal: the command and its extra
+    """Opens a window of rex-annotate for BLOCK in a pseudo-terminal: the command and its extra
     arguments. It gets the stand-in rex and clipboard tools and a store of its own."""
     from pty_window import Window
 

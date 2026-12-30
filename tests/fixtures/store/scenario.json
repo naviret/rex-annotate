@@ -1,5 +1,5 @@
 {
-  "about": "Operations that the Python and Rust stores both run, with timestamps 2026-12-20T08:00:00Z, :01, :02 and so on. make_fixtures.py writes what Python ends with.",
+  "about": "Operations on a store whose clock gives 2026-12-20T08:00:00Z, :01, :02 and so on. scenario-expected.json is the file they end with, scenario-results.json what each returns.",
   "session": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e",
   "ops": [
     {

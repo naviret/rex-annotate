@@ -1,4 +1,4 @@
-"""The Rust annotate window in a real terminal: a pseudo-terminal, a stand-in clipboard tool and
+"""The annotate window in a real terminal: a pseudo-terminal, a stand-in clipboard tool and
 the stand-in rex."""
 import json
 import subprocess

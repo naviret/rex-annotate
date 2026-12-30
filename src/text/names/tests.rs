@@ -38,7 +38,6 @@ fn block_name_rules() {
         block_name(Some(&obj(json!({"label": "shell", "title": "  "}))), BLOCK),
         "190cc8"
     );
-    assert_eq!(block_name(Some(&obj(json!({"id": BLOCK}))), ""), "190cc8");
     assert_eq!(block_name(None, BLOCK), "190cc8");
 }
 
@@ -63,7 +62,7 @@ fn session_name_and_location() {
         location(&s, Some(&b), "block:x-190cc8"),
         "gentle-marsh / tab 1 / 190cc8"
     );
-    assert_eq!(session_name(&session(json!({"id": s.id}))), "9f134e");
+    assert_eq!(session_name(&session(json!({"id": s.id, "label": ""}))), "9f134e");
 }
 
 #[test]
@@ -74,10 +73,10 @@ fn tilde_rules() {
     assert_eq!(tilde("", "/h/u"), "");
 }
 
-/// A label, title, id or window of the wrong JSON type counts as missing.
+/// A label, title or window of the wrong JSON type counts as missing.
 #[test]
 fn values_that_are_not_strings_count_as_missing() {
-    let b = obj(json!({"label": 5, "title": ["x"], "id": 7, "window": "tab"}));
+    let b = obj(json!({"label": 5, "title": ["x"], "window": "tab"}));
     assert_eq!(block_name(Some(&b), BLOCK), "190cc8");
     assert_eq!(location(&Session::default(), Some(&b), BLOCK), "? / window ? / 190cc8");
     assert_eq!(

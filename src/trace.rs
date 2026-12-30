@@ -9,6 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::store::{JsonObject, expand_home};
@@ -72,19 +73,28 @@ impl Trace {
     }
 }
 
-/// One record as a line of JSON: `t` (Unix seconds, to 0.1 ms), `cmd`, `pid`, `event`,
-/// then `fields`.
+#[derive(Serialize)]
+struct Record<'a> {
+    /// Unix seconds, to 0.1 ms.
+    t: f64,
+    cmd: &'a str,
+    pid: u32,
+    event: &'a str,
+    #[serde(flatten)]
+    fields: JsonObject,
+}
+
+/// One record as a line of JSON.
 fn record(cmd: &str, event: &str, fields: &[(&str, Value)]) -> String {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    let mut rec = JsonObject::new();
-    rec.insert("t".into(), Value::from(round(now.as_secs_f64(), 4)));
-    rec.insert("cmd".into(), Value::from(cmd));
-    rec.insert("pid".into(), Value::from(std::process::id()));
-    rec.insert("event".into(), Value::from(event));
-    for (key, value) in fields {
-        rec.insert((*key).to_string(), value.clone());
-    }
-    Value::Object(rec).to_string()
+    let record = Record {
+        t: round(now.as_secs_f64(), 4),
+        cmd,
+        pid: std::process::id(),
+        event,
+        fields: fields.iter().map(|(k, v)| ((*k).to_string(), v.clone())).collect(),
+    };
+    serde_json::to_string(&record).expect("a trace record always serialises")
 }
 
 fn millis_since(t: Instant) -> f64 {
@@ -132,13 +142,10 @@ mod tests {
         trace.mark("moved to history", &[("count", Value::from(2))]);
         trace.mark("end", &[]);
         let recs = records(&path);
-        let keys = |r: &JsonObject| r.keys().cloned().collect::<Vec<_>>().join(",");
-        assert_eq!(keys(&recs[0]), "t,cmd,pid,event,since_ms");
-        assert_eq!(keys(&recs[1]), "t,cmd,pid,event,name,ms");
-        assert_eq!(keys(&recs[2]), "t,cmd,pid,event,since_ms,count");
         let events: Vec<_> = recs.iter().map(|r| r["event"].as_str().unwrap()).collect();
         assert_eq!(events, ["start", "span", "moved to history", "end"]);
         assert_eq!(recs[1]["name"], "store");
+        assert!(recs[1]["ms"].is_number() && recs[2]["since_ms"].is_number());
         assert_eq!(recs[2]["count"], 2);
         for r in &recs {
             assert_eq!(r["cmd"], "move-to-history");
@@ -162,13 +169,10 @@ mod tests {
 
     #[test]
     fn record_fields_in_order() {
-        let rec: JsonObject = serde_json::from_str(&record("add", "start", &[("since_ms", Value::from(0.5))])).unwrap();
-        assert_eq!(
-            rec.keys().cloned().collect::<Vec<_>>(),
-            ["t", "cmd", "pid", "event", "since_ms"]
-        );
-        assert_eq!(rec["pid"], std::process::id());
-        assert_eq!(rec["since_ms"], 0.5);
+        let line = record("add", "start", &[("since_ms", Value::from(0.5))]);
+        let pid = std::process::id();
+        let after_time = format!(r#","cmd":"add","pid":{pid},"event":"start","since_ms":0.5}}"#);
+        assert!(line.starts_with(r#"{"t":"#) && line.ends_with(&after_time), "{line}");
     }
 
     #[test]

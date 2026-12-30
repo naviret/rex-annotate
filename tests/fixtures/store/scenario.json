@@ -27,9 +27,9 @@
     {
       "op": "move_to_history",
       "ids": ["a3"],
-      "into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
-      "sent": true,
-      "into_name": "gentle-marsh / tab 1 / claude",
+      "pasted_into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
+      "pressed_enter": true,
+      "pasted_into_name": "gentle-marsh / tab 1 / claude",
       "into_block": {"id": "block:01a25b89-ba6c-7789-a541-dce7b258f87c", "label": "claude", "title": "claude", "window": {"id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b4ffff", "label": "Window 1", "index": 1}}
     },
     {
@@ -53,11 +53,11 @@
     {
       "op": "move_to_history",
       "ids": ["a7", "a1", "zz"],
-      "into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
-      "sent": false,
-      "into_name": ""
+      "pasted_into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
+      "pressed_enter": false,
+      "pasted_into_name": ""
     },
-    {"op": "move_to_history", "ids": ["zz"], "into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c", "sent": false, "into_name": ""},
+    {"op": "move_to_history", "ids": ["zz"], "pasted_into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c", "pressed_enter": false, "pasted_into_name": ""},
     {"op": "restore", "ids": ["a1"]},
     {"op": "delete", "ids": ["a2", "zz"]},
     {"op": "clear", "window_id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b4eeee"},

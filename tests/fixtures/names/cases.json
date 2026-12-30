@@ -110,24 +110,6 @@
     },
     {
       "args": [
-        {
-          "id": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
-        },
-        ""
-      ],
-      "out": "190cc8"
-    },
-    {
-      "args": [
-        {
-          "id": ""
-        },
-        "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
-      ],
-      "out": "190cc8"
-    },
-    {
-      "args": [
         {},
         ""
       ],
@@ -285,14 +267,18 @@
     {
       "args": [
         {
-          "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e"
+          "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e",
+          "label": ""
         }
       ],
       "out": "9f134e"
     },
     {
       "args": [
-        {}
+        {
+          "id": "",
+          "label": ""
+        }
       ],
       "out": "?"
     }
@@ -391,7 +377,8 @@
     {
       "args": [
         {
-          "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e"
+          "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e",
+          "label": ""
         },
         {
           "label": "claude",
@@ -406,7 +393,10 @@
     },
     {
       "args": [
-        {},
+        {
+          "id": "",
+          "label": ""
+        },
         null,
         "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
       ],

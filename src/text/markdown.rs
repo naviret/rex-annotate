@@ -2,8 +2,6 @@
 
 use std::collections::HashMap;
 
-use serde_json::Value;
-
 use crate::store::{self, Annotation, Item, SessionDoc};
 use crate::text::names::{self, text};
 
@@ -17,8 +15,8 @@ pub fn fence_for(text: &str) -> String {
 }
 
 /// The items ordered by block, with blocks in the order of their first annotation and
-/// each block's annotations in the order they were made. Order is by the moment
-/// `captured_at` names, whatever its UTC offset; ties keep their input order.
+/// each block's annotations in the order they were made. Annotations captured in the same
+/// second keep their input order.
 pub fn group_by_block<'a>(items: &[Item<'a>]) -> Vec<Item<'a>> {
     let mut by_time = items.to_vec();
     // A `captured_at` that doesn't parse sorts before every one that does.
@@ -44,7 +42,7 @@ pub fn group_by_block<'a>(items: &[Item<'a>]) -> Vec<Item<'a>> {
 /// One annotation's section: `### Annotation N (where, cwd)`, the selection in a fence
 /// and the comment as a quote. `home` is shown as `~` in the cwd.
 pub fn annotation_md(n: usize, doc: &SessionDoc, ann: &Annotation, home: &str) -> String {
-    let block = doc.blocks.get(&ann.block).and_then(Value::as_object);
+    let block = doc.blocks.get(&ann.block);
     let place = names::location(&doc.session, block, &ann.block);
     let cwd = names::tilde(text(block, "cwd"), home);
     let cwd = if cwd.is_empty() {

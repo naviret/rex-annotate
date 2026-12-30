@@ -280,8 +280,8 @@ class Harness:
             if time.monotonic() > deadline:
                 raise Fail(f"after ⇧⌘S: {len(doc['pending'])} pending, {len(doc['history'])} in history")
             time.sleep(0.1)
-        if doc["history"][0]["sent"]:
-            raise Fail("⇧⌘S recorded the paste as sent; it should paste without Enter")
+        if doc["history"][0]["pressed_enter"]:
+            raise Fail("⇧⌘S recorded that Enter was pressed; it should paste without Enter")
         self.send_key(self.block, "ctrl+c")
         return "⇧⌘S pasted the Markdown without Enter and moved it to history"
 
@@ -322,9 +322,9 @@ class Harness:
             raise Fail(f"cat did not receive the Markdown: {got[:300]!r}")
         if not got.endswith("\n"):
             raise Fail("⌘S did not press Enter after the paste")
-        if not doc["history"][-1]["sent"]:
-            raise Fail("⌘S did not record the paste as sent")
-        return "⌘S pasted, pressed Enter, and recorded it as sent"
+        if not doc["history"][-1]["pressed_enter"]:
+            raise Fail("⌘S did not record that Enter was pressed")
+        return "⌘S pasted, pressed Enter, and recorded that it did"
 
     def manager(self) -> str:
         self.to_rex()

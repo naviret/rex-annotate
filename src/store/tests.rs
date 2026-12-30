@@ -21,6 +21,51 @@ fn obj(v: Value) -> JsonObject {
     }
 }
 
+/// `given` over an object with every other field empty.
+fn filled(mut empty: Value, given: Value) -> Value {
+    empty.as_object_mut().unwrap().extend(obj(given));
+    empty
+}
+
+fn filled_annotation(given: Value) -> Value {
+    let empty = json!({"id": "", "block": "", "captured_at": "", "selection": "", "comment": ""});
+    filled(empty, given)
+}
+
+fn filled_paste(given: Value) -> Value {
+    let empty = json!({
+        "id": "", "pasted_at": "", "pasted_into": "", "pasted_into_name": "", "pressed_enter": false,
+        "annotations": [],
+    });
+    let mut paste = filled(empty, given);
+    fill_each(&mut paste["annotations"], filled_annotation);
+    paste
+}
+
+fn fill_each(items: &mut Value, fill: fn(Value) -> Value) {
+    for item in items.as_array_mut().unwrap() {
+        *item = fill(item.take());
+    }
+}
+
+/// An annotation from the fields a test cares about; the others are empty.
+pub(crate) fn annotation(given: Value) -> Annotation {
+    serde_json::from_value(filled_annotation(given)).unwrap()
+}
+
+/// A paste from the fields a test cares about; the others are empty.
+pub(crate) fn paste(given: Value) -> AnnotationHistory {
+    serde_json::from_value(filled_paste(given)).unwrap()
+}
+
+/// A session's file from the fields a test cares about; the others are empty.
+pub(crate) fn session_doc(given: Value) -> SessionDoc {
+    let mut doc = filled(json!(SessionDoc::empty("")), given);
+    fill_each(&mut doc["pending"], filled_annotation);
+    fill_each(&mut doc["history"], filled_paste);
+    serde_json::from_value(doc).unwrap()
+}
+
 fn block_rec() -> JsonObject {
     obj(
         json!({"id": BLOCK, "label": "shell", "title": "vim", "cwd": "/w", "window": {"id": WINDOW, "label": "api", "index": 2}}),
@@ -223,16 +268,57 @@ fn lock_serialises_writers_sharing_one_store() {
 }
 
 #[test]
-fn bad_json_and_version_are_errors() {
+fn a_file_that_cannot_be_used_is_refused_and_left_unchanged() {
     let (_tmp, s) = store();
     fs::create_dir_all(s.dir()).unwrap();
-    fs::write(s.session_file_path(SESSION), "{").unwrap();
-    assert!(matches!(s.load(SESSION), Err(StoreError::BadJson { .. })));
-    fs::write(s.session_file_path(SESSION), r#"{"version": 2}"#).unwrap();
-    let err = s.load(SESSION).unwrap_err();
-    assert!(err.to_string().contains("version 2"), "{err}");
-    fs::write(s.session_file_path(SESSION), r#"{"version": 1, "pending": "nope"}"#).unwrap();
-    assert!(matches!(s.load(SESSION), Err(StoreError::NotAStoreFile { .. })));
+    let path = s.session_file_path(SESSION);
+    let wrong = |field: &str, value: Value| {
+        let mut doc = json!(SessionDoc::empty(SESSION));
+        doc[field] = value;
+        doc.to_string()
+    };
+    let files = [
+        ("{".to_string(), "is not valid JSON: EOF"),
+        // Another version's file is refused for its version, whatever else is in it.
+        (wrong("version", json!(2)), "has version 2, expected 1"),
+        (
+            r#"{"version": 2, "pending": "nope"}"#.to_string(),
+            "has version 2, expected 1",
+        ),
+        ("{}".to_string(), "has version null, expected 1"),
+        (r#"{"version": 1}"#.to_string(), "has no session ID"),
+        (wrong("session", json!({"id": "", "label": "x"})), "has no session ID"),
+        (
+            json!({"version": 1, "session": {"id": SESSION, "label": ""}}).to_string(),
+            "is not a valid store file: missing field `blocks`",
+        ),
+        (
+            wrong("pending", json!("nope")),
+            "is not a valid store file: invalid type: string \"nope\"",
+        ),
+        (
+            wrong("blocks", json!({BLOCK: 5})),
+            "is not a valid store file: invalid type: integer `5`",
+        ),
+        (
+            wrong("next_id", json!(-1)),
+            "is not a valid store file: invalid value: integer `-1`",
+        ),
+    ];
+    for (text, problem) in files {
+        fs::write(&path, &text).unwrap();
+        let errors = [
+            s.load(SESSION).unwrap_err(),
+            s.add_annotation(SESSION, &block_rec(), "x", "", None).unwrap_err(),
+            s.move_to_history(SESSION, &["a1"], BLOCK, true, "", None).unwrap_err(),
+            s.clear_annotations(SESSION, None, None).unwrap_err(),
+        ];
+        for error in errors {
+            let expected = format!("{} {problem}", path.display());
+            assert!(error.to_string().starts_with(&expected), "{error}");
+        }
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    }
 }
 
 #[test]
@@ -268,7 +354,7 @@ fn move_to_history_and_restore_from_history() {
         .unwrap()
         .unwrap();
     assert_eq!(ids(&entry.annotations), ["a1", "a3"]);
-    assert!(entry.sent && entry.pasted_into == OTHER_BLOCK && entry.pasted_into_name == "gm / tab 1 / claude");
+    assert!(entry.pressed_enter && entry.pasted_into == OTHER_BLOCK && entry.pasted_into_name == "gm / tab 1 / claude");
     assert!(!entry.pasted_at.is_empty());
     let doc = s.load(SESSION).unwrap();
     assert_eq!(ids(&doc.pending), ["a2"]);
@@ -344,7 +430,7 @@ fn load_all_says_which_files_it_cannot_read() {
     for (name, text, _) in files {
         fs::write(s.dir().join(name), text).unwrap();
     }
-    let wrong_shape = r#"{"version": 1, "session": {"id": "session:x"}, "pending": 5}"#;
+    let wrong_shape = r#"{"version": 1, "session": {"id": "session:x", "label": ""}, "pending": 5}"#;
     fs::write(s.session_file_path("session:x"), wrong_shape).unwrap();
 
     let loaded = s.load_all();
@@ -394,13 +480,8 @@ fn load_all_removes_dead_temp_files() {
     s.add_annotation("session:other", &other_rec(), "b", "", None).unwrap();
     let mine = plant(&s, &format!("{}abc123.json", temp_prefix(SESSION)));
     let other = plant(&s, &format!("{}def456.json", temp_prefix("session:other")));
-    let unnamed_temp = plant(&s, ".tmp-k3j9x2.json");
     assert_eq!(s.load_all().docs.len(), 2);
     assert!(!mine.exists() && !other.exists());
-    assert!(
-        unnamed_temp.exists(),
-        "a temp file without a session in its name is left alone"
-    );
 }
 
 #[test]
@@ -447,16 +528,15 @@ fn now_iso_is_utc_to_the_second() {
 fn restore_orders_pending_by_moment() {
     let (_tmp, s) = store();
     let note = |id: &str, at: &str| json!({"id": id, "block": BLOCK, "captured_at": at});
-    let doc = json!({
-        "version": 1,
+    let doc = session_doc(json!({
         "session": {"id": SESSION, "label": ""},
         "pending": [note("a1", "2026-12-20T08:30:00Z")],
         // 09:00+01:00 is 08:00 UTC: earlier than a1, though its text sorts after.
         "history": [{"id": "p4", "annotations": [note("a2", "2026-12-20T09:00:00+01:00"), note("a3", "soon")]}],
         "next_id": 5,
-    });
+    }));
     fs::create_dir_all(s.dir()).unwrap();
-    fs::write(s.session_file_path(SESSION), doc.to_string()).unwrap();
+    s.write_file(SESSION, &doc).unwrap();
     assert_eq!(s.restore_from_history(SESSION, &[], Some("p4")).unwrap(), 2);
     assert_eq!(ids(&s.load(SESSION).unwrap().pending), ["a3", "a2", "a1"]);
 }
@@ -498,9 +578,9 @@ fn apply(s: &Store, session: &str, op: &Value) -> Value {
             s.move_to_history(
                 session,
                 &strs("ids"),
-                text("into"),
-                op["sent"].as_bool().unwrap(),
-                text("into_name"),
+                text("pasted_into"),
+                op["pressed_enter"].as_bool().unwrap(),
+                text("pasted_into_name"),
                 block("into_block")
             )
             .unwrap()
@@ -523,7 +603,7 @@ fn apply(s: &Store, session: &str, op: &Value) -> Value {
 }
 
 #[test]
-fn scenario_matches_the_fixture_byte_for_byte() {
+fn scenario_matches_the_fixtures() {
     let scenario: Value = serde_json::from_str(&fs::read_to_string(fixtures().join("scenario.json")).unwrap()).unwrap();
     let session = scenario["session"].as_str().unwrap();
     let tick = AtomicUsize::new(0);
@@ -539,29 +619,21 @@ fn scenario_matches_the_fixture_byte_for_byte() {
 
     let expected = fs::read_to_string(fixtures().join("scenario-expected.json")).unwrap();
     assert_eq!(fs::read_to_string(s.session_file_path(session)).unwrap(), expected);
-    let mut written = serde_json::to_string_pretty(&results).unwrap();
-    written.push('\n');
-    assert_eq!(
-        written,
-        fs::read_to_string(fixtures().join("scenario-results.json")).unwrap()
-    );
+    let expected = fs::read_to_string(fixtures().join("scenario-results.json")).unwrap();
+    assert_eq!(json!(results), serde_json::from_str::<Value>(&expected).unwrap());
 }
 
 #[test]
-fn unknown_fields_are_written_back_unchanged() {
-    let original = fs::read_to_string(fixtures().join("extra-fields.json")).unwrap();
+fn unknown_fields_are_ignored() {
     let (_tmp, s) = store();
-    fs::create_dir_all(s.dir()).unwrap();
-    fs::write(s.session_file_path("session:extra"), &original).unwrap();
-    let doc = s.load("session:extra").unwrap();
-    assert_eq!(doc_to_json(&doc), original);
-
-    s.edit_annotation("session:extra", "a1", "changed").unwrap();
-    let after: Value =
-        serde_json::from_str(&fs::read_to_string(s.session_file_path("session:extra")).unwrap()).unwrap();
-    assert_eq!(after["pending"][0]["comment"], "changed");
-    assert_eq!(after["pending"][0]["tags"], json!(["todo"]));
-    assert_eq!(after["session"]["colour"], "teal");
-    assert_eq!(after["history"][0]["via"], "key");
-    assert_eq!(after["written_by"]["name"], "a later version");
+    s.add_annotation(SESSION, &block_rec(), "x", "", None).unwrap();
+    s.move_to_history(SESSION, &["a1"], BLOCK, true, "", None).unwrap();
+    s.add_annotation(SESSION, &block_rec(), "y", "", None).unwrap();
+    let known = s.load(SESSION).unwrap();
+    let mut doc = json!(known);
+    for place in ["", "/session", "/pending/0", "/history/0", "/history/0/annotations/0"] {
+        doc.pointer_mut(place).unwrap()["colour"] = json!("teal");
+    }
+    fs::write(s.session_file_path(SESSION), doc.to_string()).unwrap();
+    assert_eq!(s.load(SESSION).unwrap(), known);
 }

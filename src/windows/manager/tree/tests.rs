@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::store::tests::{paste, session_doc};
 
 const SESSION: &str = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e";
 const BLOCK: &str = "block:01a25b89-ba6c-7789-a541-dce7b2190cc8";
@@ -8,11 +9,10 @@ const OTHER_BLOCK: &str = "block:01a25b89-ba6c-7789-a541-dce7b258f87c";
 const WINDOW: &str = "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3";
 
 fn doc(id: &str, label: &str, blocks: Value, pending: Value, history: Value) -> SessionDoc {
-    serde_json::from_value(json!({
-        "version": 1, "session": {"id": id, "label": label},
+    session_doc(json!({
+        "session": {"id": id, "label": label},
         "blocks": blocks, "pending": pending, "history": history,
     }))
-    .unwrap()
 }
 
 /// A closed session, an open one, and the current one with two windows and a paste.
@@ -31,8 +31,8 @@ fn docs() -> Vec<SessionDoc> {
         {"id": "a2", "block": OTHER_BLOCK, "captured_at": "2026-12-19T10:01:00Z", "selection": "z"},
     ]);
     let history = json!([{
-        "id": "p3", "pasted_at": "2026-12-19T11:00:00Z", "into": BLOCK, "into_name": "gentle-marsh / tab 2 / vim",
-        "sent": true, "annotations": [{"id": "a0", "block": BLOCK, "selection": "old"}],
+        "id": "p3", "pasted_at": "2026-12-19T11:00:00Z", "pasted_into": BLOCK,
+        "pasted_into_name": "gentle-marsh / tab 2 / vim", "pressed_enter": true, "annotations": [{"id": "a0", "block": BLOCK, "selection": "old"}],
     }]);
     vec![
         doc("session:gone", "old-work", json!({}), closed, json!([])),
@@ -98,10 +98,10 @@ fn pending_tab() {
 fn history_tab() {
     let mut docs = docs();
     let older = json!({
-        "id": "p1", "pasted_at": "soon", "into": BLOCK,
+        "id": "p1", "pasted_at": "soon", "pasted_into": BLOCK,
         "annotations": [{"id": "a8", "block": BLOCK, "selection": "b"}, {"id": "a9", "block": BLOCK, "comment": "c"}],
     });
-    docs[2].history.insert(0, serde_json::from_value(older).unwrap());
+    docs[2].history.insert(0, paste(older));
     let sessions = build_with_rex(&docs, Tab::History);
     assert_eq!(labels(&sessions), ["gentle-marsh"]);
     assert_eq!(item_ids(&sessions[0]), ["a0", "a8", "a9"]);
@@ -274,13 +274,13 @@ fn folds_and_keys_survive_a_reload() {
     assert_eq!(outline(&sessions, &folds), expected);
 
     // Everything is relabelled and moved, and an annotation is new.
-    let block = docs[2].blocks[BLOCK].as_object_mut().unwrap();
+    let block = docs[2].blocks.get_mut(BLOCK).unwrap();
     block["title"] = json!("make");
     block["window"]["index"] = json!(1);
-    docs[2].blocks[OTHER_BLOCK]["window"]["index"] = json!(2);
+    docs[2].blocks.get_mut(OTHER_BLOCK).unwrap()["window"]["index"] = json!(2);
     docs[2].pending[0].comment = "edited".to_string();
     let new = json!({"id": "a4", "block": BLOCK, "selection": "new"});
-    docs[2].pending.insert(0, serde_json::from_value(new).unwrap());
+    docs[2].pending.insert(0, store::tests::annotation(new));
     docs.reverse();
     let sessions = build_with_rex(&docs, Tab::Pending);
     assert_eq!(outline(&sessions, &folds)[..3], ["gentle-marsh", "  tab 1", "  build"]);

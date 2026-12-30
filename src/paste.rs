@@ -66,7 +66,7 @@ pub fn paste(
     };
     trace.mark("pasted", &[("bytes", Value::from(text.len()))]);
 
-    let sent = press_enter && enter_error.is_none();
+    let pressed_enter = press_enter && enter_error.is_none();
     let (session, block) = rex.context(session_id, block_id);
     let into_name = names::location(&session, Some(&block), block_id);
     let mut moved = 0;
@@ -75,7 +75,7 @@ pub fn paste(
         let into_block = (from_session == session_id).then_some(&block);
         let entry = trace
             .span("store", || {
-                store.move_to_history(from_session, &ids, block_id, sent, &into_name, into_block)
+                store.move_to_history(from_session, &ids, block_id, pressed_enter, &into_name, into_block)
             })
             .map_err(PasteError::HistoryFailed)?;
         moved += entry.map_or(0, |e| e.annotations.len());

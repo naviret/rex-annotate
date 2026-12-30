@@ -3,6 +3,7 @@
 //! Results go to stdout. Failures print `rex-annotate: <message>` on stderr and exit 1;
 //! bad arguments exit 2.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::io::{self, Read, Write};
@@ -10,10 +11,11 @@ use std::ops::Deref;
 use std::str::FromStr;
 
 use clap::{ArgGroup, Args, CommandFactory, FromArgMatches, Parser, Subcommand};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::paste::{self, PasteError};
-use crate::store::{self, JsonObject, Session, SessionDoc, Store, StoreError};
+use crate::store::{self, Annotation, AnnotationHistory, JsonObject, Session, SessionDoc, Store, StoreError};
 use crate::system::rex::{self, Rex, RexError};
 use crate::text::collapse::first_lines;
 use crate::text::time::short_time_now;
@@ -443,6 +445,17 @@ fn read_text(stdin: &mut dyn Read) -> Result<String> {
     String::from_utf8(bytes).map_err(|_| Error::Message("stdin is not UTF-8 text".to_string()))
 }
 
+/// What `list --json` prints for a session: its pending annotations or its history.
+#[derive(Serialize)]
+struct ListedSession<'a> {
+    session: &'a Session,
+    blocks: &'a BTreeMap<String, JsonObject>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pending: Option<&'a [Annotation]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    history: Option<&'a [AnnotationHistory]>,
+}
+
 fn list(args: &ListArgs, store: &Store, io: &mut Io) -> Result<u8> {
     let docs = match &args.session {
         Some(session) => vec![store.load(session)?],
@@ -455,18 +468,13 @@ fn list(args: &ListArgs, store: &Store, io: &mut Io) -> Result<u8> {
         }
     };
     if args.json {
-        let key = if args.history { "history" } else { "pending" };
-        let entries = docs
-            .iter()
-            .map(|d| {
-                let items = if args.history {
-                    json!(d.history)
-                } else {
-                    json!(d.pending)
-                };
-                json!({"session": d.session, "blocks": d.blocks, key: items})
-            })
-            .collect::<Vec<_>>();
+        let listed = docs.iter().map(|doc| ListedSession {
+            session: &doc.session,
+            blocks: &doc.blocks,
+            pending: (!args.history).then_some(&doc.pending),
+            history: args.history.then_some(&doc.history),
+        });
+        let entries: Vec<ListedSession> = listed.collect();
         let text = serde_json::to_string_pretty(&entries).expect("store documents always serialise");
         return print_line(io, text);
     }
@@ -489,7 +497,7 @@ fn list_pending(doc: &SessionDoc, io: &mut Io) -> io::Result<()> {
     }
     session_line(&doc.session, io)?;
     for ann in &doc.pending {
-        let block = doc.blocks.get(&ann.block).and_then(Value::as_object);
+        let block = doc.blocks.get(&ann.block);
         let place = names::location(&doc.session, block, &ann.block);
         writeln!(io.out, "  {}  {place}  {}", ann.id, first_lines(ann, MAX_LINE_CHARS))?;
     }
@@ -507,7 +515,11 @@ fn list_history(doc: &SessionDoc, io: &mut Io) -> io::Result<()> {
         } else {
             &entry.pasted_into_name
         };
-        let how = if entry.sent { "pasted + Enter" } else { "pasted only" };
+        let how = if entry.pressed_enter {
+            "pasted + Enter"
+        } else {
+            "pasted only"
+        };
         let when = short_time_now(&entry.pasted_at);
         writeln!(io.out, "  {}  Pasted {when} → {into} ({how})", entry.id)?;
         for ann in &entry.annotations {
@@ -558,7 +570,6 @@ fn given_records(given: &JsonObject, block_id: &str) -> (Session, JsonObject) {
     let session = Session {
         id: names::text(record("session"), "id").to_string(),
         label: names::text(record("session"), "label").to_string(),
-        unknown_fields: JsonObject::new(),
     };
     let mut block = record("block").cloned().unwrap_or_default();
     block.insert("id".to_string(), Value::from(block_id));

@@ -112,8 +112,8 @@ def test_lua_and_rust_find_a_block_the_same_way(tmp_path, data_dir, rust_bin, fa
     r = run_annotate(tmp_path, view, block_id, rust_bin)
     assert r.returncode == 0, r.stderr
     context = json.loads(r.stdout)
-    # The store leaves out empty fields.
-    block = {k: v for k, v in context["block"].items() if v != ""}
+    # The store leaves out empty fields, and has the ID as the key.
+    block = {k: v for k, v in context["block"].items() if v != "" and k != "id"}
 
     monkeypatch.setenv("FAKE_REX_DATA", json.dumps({
         "session.view": view, "block.method:title": {"title": "vim"}, "block.method:pwd": {"pwd": "/work"}}))

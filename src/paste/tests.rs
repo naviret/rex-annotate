@@ -42,7 +42,7 @@ fn annotations_of_several_sessions_move_in_their_own_files() {
         let doc = store.load(id).unwrap();
         assert!(doc.pending.is_empty());
         let entry = &doc.history[0];
-        assert_eq!((entry.pasted_into.as_str(), entry.sent), (BLOCK, true));
+        assert_eq!((entry.pasted_into.as_str(), entry.pressed_enter), (BLOCK, true));
         assert_eq!(entry.pasted_into_name, pasted.into_name);
         assert_eq!(doc.blocks.contains_key(BLOCK), has_target_block);
     }
@@ -68,7 +68,7 @@ fn a_failed_enter_still_moves_the_annotations_as_not_sent() {
     assert_eq!(pasted.enter_error.unwrap().to_string(), "block.event: boom");
     let doc = store.load(SESSION).unwrap();
     assert!(doc.pending.is_empty());
-    assert!(!doc.history[0].sent);
+    assert!(!doc.history[0].pressed_enter);
 }
 
 #[test]

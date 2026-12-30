@@ -25,9 +25,9 @@
   {
     "id": "p4",
     "pasted_at": "2026-12-20T08:00:08Z",
-    "into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
-    "into_name": "gentle-marsh / tab 1 / claude",
-    "sent": true,
+    "pasted_into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
+    "pasted_into_name": "gentle-marsh / tab 1 / claude",
+    "pressed_enter": true,
     "annotations": [
       {
         "id": "a3",
@@ -62,9 +62,9 @@
   {
     "id": "p8",
     "pasted_at": "2026-12-20T08:00:15Z",
-    "into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
-    "into_name": "",
-    "sent": false,
+    "pasted_into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
+    "pasted_into_name": "",
+    "pressed_enter": false,
     "annotations": [
       {
         "id": "a7",

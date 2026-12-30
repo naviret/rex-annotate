@@ -37,8 +37,8 @@ def store(tmp_path):
         path(session_id).write_text(json.dumps(doc), encoding="utf-8")
 
     write(SESSION, "gentle-marsh", [annotation("a1"), annotation("a2"), annotation("a3", OTHER_BLOCK)],
-          [{"id": "p5", "pasted_at": "2026-12-20T11:00:00Z", "into": BLOCK, "into_name": "claude",
-            "sent": True, "annotations": [annotation("a4")]}])
+          [{"id": "p5", "pasted_at": "2026-12-20T11:00:00Z", "pasted_into": BLOCK,
+            "pasted_into_name": "claude", "pressed_enter": True, "annotations": [annotation("a4")]}])
     write(OTHER_SESSION, "restless-atoll", [annotation("a1")])
 
     def read(session_id=SESSION):

@@ -72,7 +72,8 @@ impl Setup {
             "pending": [
                 annotation("a1", BLOCK, "why?"), annotation("a2", BLOCK, ""), annotation("a3", "block:logs", "slow"),
             ],
-            "history": [{"id": "p6", "pasted_at": "13:00", "into": BLOCK, "into_name": "claude", "sent": true,
+            "history": [{"id": "p6", "pasted_at": "13:00", "pasted_into": BLOCK,
+                         "pasted_into_name": "claude", "pressed_enter": true,
                          "annotations": [annotation("a4", BLOCK, "old"), annotation("a5", BLOCK, "")]}],
             "next_id": 7,
         }));
@@ -977,7 +978,10 @@ fn shift_c_moves_what_it_copied_to_history() {
     let doc = setup.doc();
     assert_eq!(setup.pending(SESSION), ["a7"]);
     let entry = &doc.history[1];
-    assert_eq!((entry.pasted_into_name.as_str(), entry.sent), ("clipboard", false));
+    assert_eq!(
+        (entry.pasted_into_name.as_str(), entry.pressed_enter),
+        ("clipboard", false)
+    );
     assert_eq!(entry.annotations.len(), 3);
 }
 

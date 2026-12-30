@@ -5,7 +5,6 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use jiff::Timestamp;
-use serde_json::Value;
 
 use crate::store::{self, Annotation, AnnotationHistory, Item, JsonObject, SessionDoc};
 use crate::text::collapse::first_lines;
@@ -246,7 +245,11 @@ fn annotation_history_label(entry: &AnnotationHistory) -> String {
     } else {
         entry.pasted_into_name.clone()
     };
-    let how = if entry.sent { "pasted + Enter" } else { "pasted only" };
+    let how = if entry.pressed_enter {
+        "pasted + Enter"
+    } else {
+        "pasted only"
+    };
     format!("Pasted {} → {into} ({how})", short_time_now(&entry.pasted_at))
 }
 
@@ -260,7 +263,7 @@ fn last_activity(doc: &SessionDoc) -> Option<Timestamp> {
 
 /// What is known of a block, from its session's file.
 pub fn block_info<'docs>(doc: &'docs SessionDoc, block_id: &str) -> Option<&'docs JsonObject> {
-    doc.blocks.get(block_id).and_then(Value::as_object)
+    doc.blocks.get(block_id)
 }
 
 fn window_info<'docs>(doc: &'docs SessionDoc, block_id: &str) -> Option<&'docs JsonObject> {

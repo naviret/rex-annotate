@@ -132,7 +132,7 @@ def login(user):
 
 Names follow Rex's: a block shows its label if you renamed it, otherwise the terminal's title, otherwise its short ID (the last six hex digits); a window shows its label if you renamed it, otherwise `tab N`.
 
-Pasting always moves the pasted annotations to history, recording when, into which block, and whether Enter was sent. Restore them from the manager if you need them again.
+Pasting always moves the pasted annotations to history, recording when, into which block, and whether Enter was pressed. Restore them from the manager if you need them again.
 
 ## Storage
 
@@ -143,11 +143,12 @@ One JSON file per Rex session in `$XDG_DATA_HOME/rex-annotate/` (default `~/.loc
   "version": 1,
   "session": {"id": "session:…", "label": "my-project"},
   "blocks": {
-    "block:…": {"id": "block:…", "label": "shell", "title": "", "cwd": "/work/src/api",
+    "block:…": {"label": "shell", "title": "", "cwd": "/work/src/api",
                 "window": {"id": "window:…", "label": "Window 8082d101", "index": 1}}
   },
   "pending": [{"id": "a1", "block": "block:…", "captured_at": "…", "selection": "…", "comment": "…"}],
-  "history": [{"id": "p3", "pasted_at": "…", "into": "block:…", "into_name": "…", "sent": true, "annotations": ["…"]}],
+  "history": [{"id": "p3", "pasted_at": "…", "pasted_into": "block:…", "pasted_into_name": "…", "pressed_enter": true,
+               "annotations": ["…"]}],
   "next_id": 4
 }
 ```

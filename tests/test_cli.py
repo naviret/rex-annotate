@@ -48,7 +48,7 @@ def test_paste_send_moves_to_history(run, data_dir, fake_rex):
     assert events[1] == {"type": "key", "payload": {"key": "enter"}}
     doc = json.loads(run(data_dir, "list", "--history", "--json").stdout)[0]
     (entry,) = doc["history"]
-    assert entry["into"] == BLOCK and entry["sent"] is True
+    assert entry["pasted_into"] == BLOCK and entry["pressed_enter"] is True
     assert [a["id"] for a in entry["annotations"]] == ["a1", "a2"]
     assert json.loads(run(data_dir, "list", "--json").stdout)[0]["pending"] == []
 
@@ -58,7 +58,7 @@ def test_paste_without_send(run, data_dir, fake_rex):
     run(data_dir, "paste", "--session", SESSION, "--block", BLOCK)
     assert [c["args"]["event"]["type"] for c in fake_rex.calls() if c["method"] == "block.event"] == ["paste"]
     entry = json.loads(run(data_dir, "list", "--history", "--json").stdout)[0]["history"][0]
-    assert entry["sent"] is False
+    assert entry["pressed_enter"] is False
 
 
 def test_failed_paste_keeps_pending(run, data_dir, fake_rex):
@@ -122,7 +122,7 @@ def test_render_json_and_move_to_history(run, data_dir, fake_rex):
     r = run(data_dir, "render", "--session", SESSION, "--json")
     assert json.loads(r.stdout)["ids"] == ["a2"]
     hist = json.loads(run(data_dir, "list", "--session", SESSION, "--history", "--json").stdout)[0]["history"]
-    assert hist[0]["into"] == OTHER_BLOCK and hist[0]["sent"] is True
+    assert hist[0]["pasted_into"] == OTHER_BLOCK and hist[0]["pressed_enter"] is True
     assert fake_rex.calls() == calls  # only add asks Rex
 
 

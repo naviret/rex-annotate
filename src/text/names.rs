@@ -39,8 +39,7 @@ pub fn block_name(block: Option<&JsonObject>, block_id: &str) -> String {
     if !title.is_empty() {
         return title.to_string();
     }
-    let id = text(block, "id");
-    short_id(if id.is_empty() { block_id } else { id })
+    short_id(block_id)
 }
 
 /// The window's label unless it's a default `Window <hex>` one, else `tab <index>` when the

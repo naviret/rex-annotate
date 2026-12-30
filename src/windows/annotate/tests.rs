@@ -15,7 +15,6 @@ fn window(selection: &str) -> AnnotateWindow {
     let session = Session {
         id: SESSION.to_string(),
         label: "gentle-marsh".to_string(),
-        ..Session::default()
     };
     let block = json!({"id": BLOCK, "label": "shell", "cwd": "/srv/api", "window": {"label": "", "index": 2}});
     let mut window = AnnotateWindow::new(session, block.as_object().unwrap().clone(), 3);

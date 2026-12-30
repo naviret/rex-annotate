@@ -10,7 +10,7 @@ builds, and Accessibility (to post keys) plus Automation of System Events (to
 check Rex is in front) for the terminal app this runs in. While it runs, Rex
 comes to the front and keys are typed into it; don't type until it switches back.
 
-    python3 tests/e2e/run_e2e.py [--measure N] [--keep] [--back-to APP]
+    python3 tests/integration/app/run.py [--measure N] [--keep] [--back-to APP]
 
 With --measure N it then repeats annotate → save → paste N times and prints how
 long each part takes, as seen from outside (key press to window, to selection,
@@ -28,7 +28,7 @@ import subprocess
 import sys
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 BIN = os.path.join(ROOT, "bin", "rex-annotate")
 KEY_CODES = {"a": 0, "s": 1}
 ANNOTATE_LABEL = "rex-annotate"
@@ -221,7 +221,7 @@ class Harness:
         self.steps.append((name, True, f"{detail} ({(time.monotonic() - t) * 1000:.0f} ms)".strip()))
 
     def setup(self) -> str:
-        label = f"rex-annotate-e2e-{secrets.token_hex(3)}"
+        label = f"rex-annotate-app-test-{secrets.token_hex(3)}"
         out = json.loads(self.run("new", label, "--json"))
         self.session = out.get("session_id") or out.get("id") or (out.get("session") or {}).get("session_id")
         if not self.session:
@@ -287,7 +287,7 @@ class Harness:
 
     def send_enter(self) -> str:
         # ⌘S presses Enter after the paste; point it at cat so the shell never runs the Markdown.
-        out = f"/tmp/rex-annotate-e2e-{secrets.token_hex(4)}.txt"
+        out = f"/tmp/rex-annotate-app-test-{secrets.token_hex(4)}.txt"
         self.to_rex()
         self.perform("pane.select_all")
         self.press("a", "command")
@@ -483,7 +483,7 @@ def main() -> int:
     p.add_argument("--measure", type=int, default=0, metavar="N",
                    help="after the checks, time N annotate → save → paste runs")
     p.add_argument("--keep", action="store_true", help="keep the test session and its store file")
-    p.add_argument("--back-to", default=os.environ.get("REX_ANNOTATE_E2E_BACK_TO", "Ghostty"),
+    p.add_argument("--back-to", default=os.environ.get("REX_ANNOTATE_APP_TEST_BACK_TO", "Ghostty"),
                    help="app to bring back to the front afterwards (default Ghostty)")
     a = p.parse_args()
     return Harness(a.back_to, a.keep, a.measure).main()

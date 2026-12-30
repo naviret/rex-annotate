@@ -25,18 +25,14 @@ run = "cargo test --quiet"
 description = "Rust formatting and lints"
 run = ["cargo fmt --check", "cargo clippy --all-targets --quiet -- -D warnings"]
 
-[tasks.e2e]
-description = "End-to-end test in the running Rex app (macOS)"
-run = "python tests/e2e/run_e2e.py"
+[tasks."integration:app"]
+description = "Test the plugin in the running Rex app with real key presses (macOS; don't type while it runs)"
+run = "python tests/integration/app/run.py"
 
-[tasks."e2e:measure"]
-description = "End-to-end test, then time 5 annotate, save and paste runs"
-run = "python tests/e2e/run_e2e.py --measure 5"
+[tasks."integration:app:measure"]
+description = "The same, then time 5 annotate, save and paste runs"
+run = "python tests/integration/app/run.py --measure 5"
 
-[tasks.integration]
-description = "Headless integration test against a Rex server (Linux; needs rex, Xvfb, xclip and the program install.sh builds)"
-run = "python tests/integration/headless.py"
-
-[tasks."integration:container"]
-description = "pytest and integration tests in a throwaway Ubuntu container ($CONTAINER_CLI, default docker)"
-run = "sh tests/integration/run-in-container.sh"
+[tasks."integration:headless"]
+description = "Test the plugin with a Rex server on Linux, after pytest, in a throwaway Ubuntu container ($CONTAINER_CLI, default docker)"
+run = "sh tests/integration/headless/run-in-container.sh"

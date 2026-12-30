@@ -214,23 +214,22 @@ mise run lint:rust   # cargo fmt --check and clippy
 
 The Rust tests are unit tests. The pytest tests run the program's commands, and its windows in a pseudo-terminal, with temporary store directories and stand-ins for `rex` and the clipboard tools. They build the program with `cargo build` first, or use the one `$REX_ANNOTATE_RUST_BIN` names. If `luajit` or `lua` is installed they also run the Lua module, and if the real `rex` CLI is found they load a config that requires the module with `rex config check`.
 
-`tests/e2e/run_e2e.py` tests the installed plugin in the running Rex app on macOS. It opens a session of its own, presses ⌘A, ⌘S, ⇧⌘S and ⇧⌘A as real key presses (posted with CoreGraphics), checks the windows, the store and what was pasted, then removes the session and its store file and puts your clipboard text back. The terminal app you run it from needs Accessibility access, to post the keys, and Automation (System Events) access, to check that Rex is in front. Rex comes to the front while it runs, so don't type until it switches back (`--back-to APP`, default Ghostty).
+The two integration tests run the whole plugin with a real Rex. `tests/integration/app` tests the installed plugin in the running Rex app on macOS. It opens a session of its own, presses ⌘A, ⌘S, ⇧⌘S and ⇧⌘A as real key presses (posted with CoreGraphics), checks the windows, the store and what was pasted, then removes the session and its store file and puts your clipboard text back. The terminal app you run it from needs Accessibility access, to post the keys, and Automation (System Events) access, to check that Rex is in front. Rex comes to the front while it runs, so don't type until it switches back (`--back-to APP`, default Ghostty).
 
 ```sh
-mise run e2e            # or: python3 tests/e2e/run_e2e.py
-mise run e2e:measure    # then time 5 annotate → save → paste runs (--measure 5)
+mise run integration:app
+mise run integration:app:measure    # then time 5 annotate → save → paste runs
 ```
 
 `--measure` prints how long each part takes, seen from outside (key press to window, to selection, to pasted text, to the store) and from inside the plugin's own processes (each `rex` call, the clipboard read, the wait for the copy, the store).
 
-`tests/integration/headless.py` tests the plugin on Linux without the app. It starts its own X server (Xvfb, for the clipboard) and its own Rex server in a temporary folder, loads a config that requires the plugin, runs the actions with `rex do`, types into the windows with `rex send` and `rex send-key`, and checks the store and the pasted text. It needs `rex`, `Xvfb`, `xclip` and the built `bin/rex-annotate`, and refuses to run anywhere but Linux. On a Mac, run it in a throwaway Ubuntu container instead (`$CONTAINER_CLI`, default `docker`):
+`tests/integration/headless` tests the plugin on Linux without the app. It starts its own X server (Xvfb, for the clipboard) and its own Rex server in a temporary folder, loads a config that requires the plugin, runs the actions with `rex do`, types into the windows with `rex send` and `rex send-key`, and checks the store and the pasted text. Run it in a throwaway Ubuntu container (`$CONTAINER_CLI`, default `docker`), which gets a copy of the repo and builds the plugin:
 
 ```sh
-mise run integration             # on Linux
-mise run integration:container   # anywhere with a container runtime
+mise run integration:headless
 ```
 
-CI (`.github/workflows/ci.yml`) runs the Rust and pytest tests on Linux and macOS, and the headless integration test on Linux with the real `rex`. On macOS it installs the Rex app, so the tests also use the CLI inside it.
+CI (`.github/workflows/ci.yml`) runs the Rust and pytest tests on Linux and macOS, and the headless test on Linux with the real `rex`. On macOS it installs the Rex app, so the tests also use the CLI inside it.
 
 ### Timing log
 

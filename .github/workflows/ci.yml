@@ -77,5 +77,5 @@ jobs:
         env:
           REX_ANNOTATE_RUST_BIN: ${{ github.workspace }}/bin/rex-annotate
         run: mise run test
-      - name: Headless integration test
-        run: mise run integration
+      - name: Headless test
+        run: mise exec -- python tests/integration/headless/run.py

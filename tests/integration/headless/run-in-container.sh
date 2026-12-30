@@ -1,12 +1,12 @@
 #!/bin/sh
 # Build the plugin and run its pytest tests and the headless integration test in a throwaway Ubuntu container.
-#   tests/integration/run-in-container.sh [IMAGE]
+#   tests/integration/headless/run-in-container.sh [IMAGE]
 # Uses $CONTAINER_CLI (default docker; podman and nerdctl take the same arguments).
 # The repo is copied in with tar, so nothing in the container writes back to it.
 # Rust is the oldest version Cargo.toml allows.
 set -eu
 
-REPO=$(cd "$(dirname "$0")/../.." && pwd -P)
+REPO=$(cd "$(dirname "$0")/../../.." && pwd -P)
 IMAGE=${1:-ubuntu:24.04}
 CLI=${CONTAINER_CLI:-docker}
 
@@ -31,6 +31,6 @@ COPYFILE_DISABLE=1 tar -C "$REPO" --exclude .git --exclude __pycache__ --exclude
   echo "build took $(( $(date +%s) - start )) s"
   echo "=== pytest ==="
   REX_ANNOTATE_RUST_BIN=/work/bin/rex-annotate python3 -m pytest -q -p no:cacheprovider
-  echo "=== integration test ==="
-  python3 tests/integration/headless.py
+  echo "=== headless test ==="
+  python3 tests/integration/headless/run.py
 '

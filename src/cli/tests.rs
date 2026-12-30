@@ -283,7 +283,7 @@ fn render_prints_nothing_when_nothing_is_pending() {
     assert_eq!((r.code, r.out.as_str()), (0, ""));
 }
 
-/// The end-to-end test's timing report reads these records.
+/// The timing report of tests/integration/app reads these records.
 #[test]
 fn commands_trace_their_steps() {
     let dir = tempfile::tempdir().unwrap();

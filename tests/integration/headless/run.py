@@ -10,7 +10,7 @@ removed at the end.
 Needs bin/rex-annotate, which install.sh builds, and on PATH: rex, Xvfb, xclip,
 python3.
 
-    python3 tests/integration/headless.py [--keep]
+    python3 tests/integration/headless/run.py [--keep]
 
 It refuses to run outside Linux, so it never reaches a Rex server on a desktop.
 """
@@ -27,7 +27,7 @@ import sys
 import tempfile
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 BIN = os.path.join(ROOT, "bin", "rex-annotate")
 
 ANNOTATE_LABEL = "rex-annotate"
@@ -427,14 +427,14 @@ def main() -> int:
     p.add_argument("--keep", action="store_true", help="keep the temporary directory and its logs")
     a = p.parse_args()
     if not sys.platform.startswith("linux"):
-        print("headless.py runs on Linux only (it starts its own Rex server and X server)", file=sys.stderr)
+        print("The headless test runs on Linux only (it starts its own Rex server and X server)", file=sys.stderr)
         return 2
     for tool in ("rex", "Xvfb", "xclip"):
         if not shutil.which(tool):
-            print(f"headless.py: {tool} not found on PATH", file=sys.stderr)
+            print(f"headless test: {tool} not found on PATH", file=sys.stderr)
             return 2
     if not os.path.exists(BIN):
-        print("headless.py: bin/rex-annotate isn't built; run install.sh", file=sys.stderr)
+        print("headless test: bin/rex-annotate isn't built; run install.sh", file=sys.stderr)
         return 2
     return Harness(a.keep).main()
 

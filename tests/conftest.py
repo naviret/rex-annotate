@@ -15,6 +15,9 @@ SESSION = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e"
 WINDOW = "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3"
 BLOCK = "block:01a25b89-ba6c-7789-a541-dce7b2190cc8"
 OTHER_BLOCK = "block:01a25b89-ba6c-7789-a541-dce7b258f87c"
+# Runs the Python CLI.
+PYTHON_CLI = [sys.executable, "-c",
+              f"import sys; sys.path.insert(0, {ROOT!r}); from rex_annotate.cli import main; sys.exit(main())"]
 
 FAKE_REX = textwrap.dedent('''\
     #!{python}

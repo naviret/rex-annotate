@@ -4,12 +4,10 @@ import json
 import os
 import re
 import subprocess
-import sys
 import time
 
-from conftest import BLOCK, OTHER_BLOCK, ROOT, SESSION, WINDOW
+from conftest import BLOCK, OTHER_BLOCK, PYTHON_CLI, SESSION, WINDOW
 
-BIN = os.path.join(ROOT, "bin", "rex-annotate")
 OTHER_SESSION = "session:01a25b89-0000-75d4-b01a-0000000000aa"
 # A timestamp field in the store files and --json output. Quotes inside a JSON string are
 # escaped, so this can't match text in a selection or comment.
@@ -143,7 +141,7 @@ def compare_clis(tmp_path, rust_bin, steps, env, spread_adds=False):
     `spread_adds` makes each annotation in a second of its own."""
     env = dict(os.environ, HOME=str(tmp_path / "home"), **env)
     env.pop("REX_ANNOTATE_TRACE", None)
-    bins = {"python": [sys.executable, BIN], "rust": [rust_bin]}
+    bins = {"python": PYTHON_CLI, "rust": [rust_bin]}
     dirs = {name: str(tmp_path / name) for name in bins}
     for d in dirs.values():
         os.makedirs(d)

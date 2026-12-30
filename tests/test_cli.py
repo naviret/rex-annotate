@@ -1,14 +1,11 @@
-"""The CLI, run on both the Python binary and the Rust one."""
+"""The CLI, run on both the Python program and the Rust one."""
 import json
 import os
 import subprocess
-import sys
 
 import pytest
 
-from conftest import BLOCK, OTHER_BLOCK, ROOT, SESSION, WINDOW
-
-BIN = os.path.join(ROOT, "bin", "rex-annotate")
+from conftest import BLOCK, OTHER_BLOCK, PYTHON_CLI, SESSION, WINDOW
 
 
 class Cli:
@@ -25,7 +22,7 @@ class Cli:
 @pytest.fixture(params=["python", "rust"])
 def run(request):
     if request.param == "python":
-        return Cli([sys.executable, BIN])
+        return Cli(PYTHON_CLI)
     return Cli([request.getfixturevalue("rust_bin")])
 
 

@@ -79,7 +79,11 @@ jobs:
           rex version
       - uses: jdx/mise-action@v5
       - run: mise run setup
+      - name: Build and install into a temporary config
+        run: REX_CONFIG="$RUNNER_TEMP/rex/init.lua" mise exec -- ./install.sh
       - name: Unit tests with the real rex CLI
+        env:
+          REX_ANNOTATE_RUST_BIN: ${{ github.workspace }}/bin/rex-annotate
         run: mise run test
       - name: Headless integration test
         run: mise run integration

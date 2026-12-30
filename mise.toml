@@ -34,7 +34,7 @@ description = "End-to-end test, then time 5 annotate, save and paste runs"
 run = "python tests/e2e/run_e2e.py --measure 5"
 
 [tasks.integration]
-description = "Headless integration test against a Rex server (Linux; needs rex, Xvfb, xclip)"
+description = "Headless integration test against a Rex server (Linux; needs rex, Xvfb, xclip and the program install.sh builds)"
 run = "python tests/integration/headless.py"
 
 [tasks."integration:container"]

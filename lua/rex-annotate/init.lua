@@ -23,10 +23,10 @@ M.defaults = {
     send = "cmd+s",
     paste = "cmd+shift+s",
   },
-  -- The CLI sits two levels up from lua/rex-annotate/. The path goes through
-  -- the installed symlink, and the system resolves ".." from its target.
+  -- The CLI, built by install.sh, sits two levels up from lua/rex-annotate/. The
+  -- path goes through the installed symlink, and the system resolves ".." from
+  -- its target.
   bin = module_dir() .. "/../../bin/rex-annotate",
-  python = nil, -- set to run bin through a specific interpreter
   data_dir = nil, -- store directory; the CLI's default when nil
   copy = true, -- also run pane.copy before reading the clipboard
   bounds = {
@@ -53,11 +53,12 @@ local function merge(base, over)
 end
 
 local function command(name, ctx, extra)
-  local argv = {}
-  if cfg.python then
-    argv[#argv + 1] = cfg.python
+  local file = io.open(cfg.bin)
+  if not file then
+    error("rex-annotate isn't built; run its install.sh")
   end
-  argv[#argv + 1] = cfg.bin
+  file:close()
+  local argv = { cfg.bin }
   if cfg.data_dir then
     argv[#argv + 1] = "--data-dir"
     argv[#argv + 1] = cfg.data_dir

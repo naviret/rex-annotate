@@ -1,6 +1,6 @@
 #!/bin/sh
-# Link rex-annotate into the Rex config directory.
-#   ./install.sh           link the Lua module and print the line to add to init.lua
+# Build rex-annotate and link it into the Rex config directory.
+#   ./install.sh           build bin/rex-annotate, link the Lua module and print the line to add to init.lua
 #   ./install.sh --enable  also back up init.lua, add that line, check and reload the config
 set -eu
 
@@ -39,8 +39,12 @@ find_rex() {
   done
 }
 
-command -v python3 >/dev/null 2>&1 || echo "install.sh: warning: python3 not found; rex-annotate needs Python 3.9+" >&2
-chmod +x "$REPO/bin/rex-annotate"
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "install.sh: cargo not found; building rex-annotate needs Rust 1.89 or later. Get it from https://rustup.rs, then run install.sh again" >&2
+  exit 1
+fi
+# With bin/ on PATH, cargo doesn't warn that it isn't.
+PATH="$REPO/bin:$PATH" cargo install --path "$REPO" --root "$REPO" --locked --no-track --force
 mkdir -p "$CONFIG_DIR"
 
 if [ -L "$LINK" ]; then

@@ -7,7 +7,8 @@ that requires the plugin, and drives the plugin's actions with `rex do` and its
 windows with `rex send` and `rex send-key`. Everything it starts is stopped and
 removed at the end.
 
-Needs on PATH: rex, Xvfb, xclip, python3 (3.9+).
+Needs bin/rex-annotate, which install.sh builds, and on PATH: rex, Xvfb, xclip,
+python3 (3.9+).
 
     python3 tests/integration/headless.py [--keep]
 
@@ -27,6 +28,7 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BIN = os.path.join(ROOT, "bin", "rex-annotate")
 sys.path.insert(0, ROOT)
 
 from rex_annotate.store import Store  # noqa: E402
@@ -297,9 +299,8 @@ class Harness:
         return f"{result.get('message', '')!s}; moved to history"
 
     def add(self, comment: str) -> None:
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "rex-annotate"), "--data-dir", self.data,
-                            "add", "--session", self.session, "--block", self.block, "--comment", comment,
-                            "--selection", "picked text"], env=self.env, capture_output=True, timeout=20)
+        r = subprocess.run([BIN, "--data-dir", self.data, "add", "--session", self.session, "--block", self.block,
+                            "--comment", comment, "--selection", "picked text"], env=self.env, capture_output=True, timeout=20)
         if r.returncode != 0:
             raise Fail(f"rex-annotate add: {r.stderr.decode().strip()}")
 
@@ -357,9 +358,8 @@ class Harness:
 
     def manager_copy(self) -> str:
         # Restore the last paste, then copy the session's pending annotations with c.
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "rex-annotate"), "--data-dir", self.data,
-                            "restore-from-history", "--session", self.session, "--ids", "a1"],
-                           env=self.env, capture_output=True, timeout=20)
+        r = subprocess.run([BIN, "--data-dir", self.data, "restore-from-history", "--session", self.session,
+                            "--ids", "a1"], env=self.env, capture_output=True, timeout=20)
         if r.returncode != 0:
             raise Fail(f"rex-annotate restore-from-history: {r.stderr.decode().strip()}")
         self.clipboard_set("before copy")
@@ -435,6 +435,9 @@ def main() -> int:
         if not shutil.which(tool):
             print(f"headless.py: {tool} not found on PATH", file=sys.stderr)
             return 2
+    if not os.path.exists(BIN):
+        print("headless.py: bin/rex-annotate isn't built; run install.sh", file=sys.stderr)
+        return 2
     return Harness(a.keep).main()
 
 

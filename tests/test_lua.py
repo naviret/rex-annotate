@@ -1,13 +1,47 @@
+import json
 import os
 import shutil
 import subprocess
 
 import pytest
 
-from conftest import ROOT
+from conftest import BLOCK, OTHER_BLOCK, ROOT, SESSION, WINDOW
 from rex_annotate.rexcli import find_rex
 
 LUA = os.path.join(ROOT, "lua", "rex-annotate", "init.lua")
+# Runs the annotate action for a block with a stand-in for Rex's Lua API, whose session.view answers
+# VIEW, and prints the --context it gives the window as JSON.
+RUN_ANNOTATE = """
+local function encode(value)
+  if type(value) ~= "table" then
+    return type(value) == "string" and '"' .. value .. '"' or tostring(value)
+  end
+  local fields = {}
+  for k, v in pairs(value) do
+    fields[#fields + 1] = '"' .. k .. '":' .. encode(v)
+  end
+  return "{" .. table.concat(fields, ",") .. "}"
+end
+
+local actions = {}
+rex = {
+  action = function(action) actions[action.name] = action.run end,
+  bind = function() end,
+  call = function(method) return method == "session.view" and VIEW or nil end,
+  block = { call = function(_, method) return ({ title = { title = "vim" }, pwd = { pwd = "/work" } })[method] end },
+  json = { encode = encode },
+  layout = { block = function(block) return block end },
+  session = {
+    new_layer = function(layer)
+      local command = layer.layout.options.command
+      print(command[#command])
+      return { layer_id = "layer:1" }
+    end,
+  },
+}
+dofile(INIT).setup({ bin = BIN })
+actions.rex_annotate({ session_id = SESSION, block_id = BLOCK })
+"""
 
 
 def test_lua_syntax():
@@ -35,3 +69,62 @@ def test_rex_config_check(tmp_path):
                        capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "bindings: 3" in r.stdout
+
+
+def to_lua(value):
+    if isinstance(value, dict):
+        return "{" + ",".join(f"[{json.dumps(k)}]={to_lua(v)}" for k, v in value.items()) + "}"
+    if isinstance(value, list):
+        return "{" + ",".join(map(to_lua, value)) + "}"
+    return json.dumps(value, ensure_ascii=False)
+
+
+def run_annotate(tmp_path, view, block_id, program):
+    lua = shutil.which("luajit") or shutil.which("lua")
+    if not lua:
+        pytest.skip("no Lua interpreter (luajit or lua) on PATH")
+    values = {"VIEW": view, "INIT": LUA, "BIN": program, "SESSION": SESSION, "BLOCK": block_id}
+    script = tmp_path / "run_annotate.lua"
+    script.write_text("".join(f"{k} = {to_lua(v)}\n" for k, v in values.items()) + RUN_ANNOTATE, encoding="utf-8")
+    return subprocess.run([lua, str(script)], capture_output=True, text=True)
+
+
+FLOATING_BLOCK = "block:01a25b89-ba6c-7789-a541-dce7b2000001"
+VIEW = {
+    "session_id": SESSION,
+    "label": "gentle-marsh ✓",
+    "windows": [
+        {"window_id": "window:01a25b89-0000-0000-0000-00000000a11f", "label": "Window 99a11f28", "layers": []},
+        {"window_id": WINDOW, "label": "api", "layers": [
+            {"kind": "tiled", "blocks": [{"block_id": BLOCK, "label": "shell"}]},
+            {"kind": "floating", "blocks": [{"block_id": FLOATING_BLOCK, "label": "logs"}]},
+        ]},
+        {"window_id": "window:01a25b89-0000-0000-0000-00000000a120",
+         "layers": [{"kind": "tiled", "blocks": [{"block_id": OTHER_BLOCK}]}]},
+    ],
+}
+
+
+@pytest.mark.parametrize("view", [VIEW, {}], ids=["view", "empty"])
+@pytest.mark.parametrize("block_id", [BLOCK, OTHER_BLOCK, FLOATING_BLOCK, "block:gone"])
+def test_lua_and_rust_find_a_block_the_same_way(tmp_path, data_dir, rust_bin, fake_rex, monkeypatch, view, block_id):
+    """The Lua module's --context has the records that the program saves when it asks Rex itself."""
+    r = run_annotate(tmp_path, view, block_id, rust_bin)
+    assert r.returncode == 0, r.stderr
+    context = json.loads(r.stdout)
+    # The store leaves out empty fields.
+    block = {k: v for k, v in context["block"].items() if v != ""}
+
+    monkeypatch.setenv("FAKE_REX_DATA", json.dumps({
+        "session.view": view, "block.method:title": {"title": "vim"}, "block.method:pwd": {"pwd": "/work"}}))
+    cli = [rust_bin, "--data-dir", data_dir]
+    subprocess.run([*cli, "add", "--session", SESSION, "--block", block_id, "--selection", "x"], check=True)
+    (doc,) = json.loads(subprocess.run([*cli, "list", "--json"], check=True, capture_output=True).stdout)
+    saved = doc["blocks"][block_id]
+    del saved["seen_at"]
+    assert (context["session"], block) == (doc["session"], saved)
+
+
+def test_lua_says_when_the_program_is_not_built(tmp_path):
+    r = run_annotate(tmp_path, VIEW, BLOCK, str(tmp_path / "missing"))
+    assert r.returncode != 0 and "rex-annotate isn't built; run its install.sh" in r.stderr

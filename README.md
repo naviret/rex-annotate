@@ -7,7 +7,7 @@ Select some output, press **⌘A**, type a comment, press **⌘S**. Repeat acros
 ## Requirements
 
 - Rex with **Copy on Selection** turned on (Settings), so a mouse selection lands on the clipboard. rex-annotate also runs Rex's Copy action, which covers keyboard selections.
-- Python 3.9 or later (standard library only).
+- Rust 1.89 or later, to build the program. Get it from [rustup.rs](https://rustup.rs).
 - A clipboard tool: `pbpaste`/`pbcopy` on macOS; `wl-paste`/`wl-copy`, `xclip` or `xsel` on Linux.
 
 ## Install
@@ -18,13 +18,15 @@ cd rex-annotate
 ./install.sh
 ```
 
-`install.sh` links `lua/rex-annotate` into Rex's config directory (`~/.config/rex/`, or the directory of `$REX_CONFIG`), next to `init.lua`, where Rex's `require` finds it. Then add this line to `init.lua`:
+`install.sh` builds the program, `bin/rex-annotate`, with `cargo`. The first build downloads its dependencies. It then links `lua/rex-annotate` into Rex's config directory (`~/.config/rex/`, or the directory of `$REX_CONFIG`), next to `init.lua`, where Rex's `require` finds it. Then add this line to `init.lua`:
 
 ```lua
 require("rex-annotate").setup{}
 ```
 
 and reload the config with `rex config reload`. Or run `./install.sh --enable`, which copies `init.lua` to `init.lua.bak-<timestamp>` first, appends the line if it isn't there, checks the config and reloads it.
+
+Run `./install.sh` again after you update the repo, to rebuild the program.
 
 ## Keys
 
@@ -35,7 +37,7 @@ and reload the config with `rex config reload`. Or run `./install.sh --enable`, 
 | ⌘S | any block | Paste this session's pending annotations into the block and press Enter. |
 | ⌘S | annotate window | Save the annotation. |
 | ⌘⇧S | any block | Paste this session's pending annotations without pressing Enter. |
-| Esc | annotate window | Cancel. |
+| Esc | annotate window | Cancel. With a comment typed, press it twice. |
 
 Terminals never receive ⌘ keys, so the Lua bindings decide what ⌘S means: in an annotate or manager window they pass it on as Ctrl+S, the windows' save key; anywhere else they paste. Ctrl+S works inside the windows too.
 
@@ -56,29 +58,55 @@ The four actions are also in the command palette under **Annotate**: `rex_annota
 
 ## The annotate window
 
-A floating window over the current window shows where the selection came from (session, window, block and working directory), the selection itself, and a comment box. Long selections show their first and last lines with a `+N lines` marker; the whole text is saved. If the clipboard is empty it says so, and you can still save a comment on its own, or copy something and press Ctrl+R to read the clipboard again.
+A floating window over the current window. It shows where the selection came from (session, window, block and working directory), the selection itself, and a comment box. A long selection shows its first and last lines with a `… +N lines …` marker between them; the whole text is saved.
 
-The comment box takes Enter for new lines, arrow keys, Home/End (Ctrl+A/Ctrl+E), Ctrl+U to clear to the start of the line and Ctrl+W to delete a word.
+If the clipboard is empty, the window says so. You can still save a comment on its own, or copy something and press Ctrl+R to read the clipboard again.
 
-## The manager
+Esc or Ctrl+C closes the window. If you typed a comment, it asks first: press the key again to discard the comment, or any other key to go on. If saving fails, the window stays open with your comment and shows the error.
 
-Pending annotations are shown as a tree: session → window → block → annotations, with counts. The session you opened it from is expanded and first; sessions that no longer exist are marked `(closed)`. Tab switches to the history, where annotations are grouped by paste: `Pasted <when> → <block> (pasted + Enter)`, or `(pasted only)` if Enter wasn't pressed.
+These keys work in the comment box, and when you edit a comment in the manager:
 
 | Key | Action |
 | --- | --- |
-| e, ⏎ | Edit the comment (⌘S or Ctrl+S saves, Esc cancels); ⏎ on a group opens or closes it |
+| ⏎ | New line |
+| Arrow keys | Move the cursor |
+| ⌥← ⌥→ | Move by a word |
+| Home, End, Ctrl+A, Ctrl+E | Go to the start or end of the line |
+| ⌥⌫, Ctrl+W | Delete the word before the cursor |
+| ⌥⌦, ⌥D | Delete the word after the cursor |
+| Ctrl+U | Delete to the start of the line |
+| Ctrl+Z | Undo |
+| Tab | Insert spaces up to the next multiple of four columns |
+
+The ⌥ keys need a terminal that sends Option as Meta.
+
+## The manager
+
+The manager lists the annotations of every session. Pending ones are a tree: session → window → block → annotations, with counts. The session you opened the manager from comes first and is expanded. Sessions that no longer exist come last and are marked `(closed)`.
+
+Tab switches to the history, which groups each session's annotations by paste: `Pasted <when> → <block> (pasted + Enter)`, or `(pasted only)` if Enter wasn't pressed.
+
+A box below the list previews the annotation under the cursor. Comments are edited in the same box.
+
+| Key | Action |
+| --- | --- |
+| e, ⏎ | On a pending annotation, edit the comment: ⌘S or Ctrl+S saves, Esc or Ctrl+C cancels without asking. On a group, open or close it |
 | y | Copy the annotation, or everything under the group, as Markdown |
-| c | Copy all pending annotations of this session |
-| C | Copy all pending annotations of this session, then move them to history |
-| d | Delete the annotation |
-| D | Clear the pending annotations under the cursor's session, window or block, or the one under the cursor (asks first). With a filter, only the ones shown |
-| space | Mark or unmark (on a group: everything under it) |
-| p | Paste the marked annotations into the block the manager was opened from, without Enter |
-| r | Restore an annotation, or a whole paste, from history to pending |
-| / | Filter by text in selections, comments, names and directories; Esc clears it |
+| c | Copy all pending annotations of the session you opened the manager from |
+| C | The same, then move them to history |
+| d | Delete the annotation, without asking. On a pending group, delete everything under it (asks first) |
+| x | Delete the marked annotations (asks first) |
+| space | Mark or unmark a pending annotation, or everything under a group |
+| p | Paste the marked annotations into the block you opened the manager from, without Enter, and close the manager. With nothing marked, paste the pending annotation under the cursor |
+| r | In the history, move an annotation or a whole paste back to pending |
 | Tab | Switch between pending and history |
-| ↑↓ j k, ← → h l | Move, close and open groups |
-| q, Esc | Quit |
+| ! | List the errors since the manager opened; Esc closes the list. The bottom of the window shows how many there are |
+| ↑ ↓, j k | Move by a row |
+| Page Up, Page Down | Move by ten rows |
+| Home, End, g G | Go to the first or last row |
+| → l | Open a group |
+| ← h | Close a group; on a closed group or an annotation, go to the group it is in |
+| q, Esc, Ctrl+C | Quit |
 
 ## What gets pasted
 
@@ -159,8 +187,7 @@ The manager, and commands you run yourself, talk to Rex with the `rex` CLI, foun
 
 ```lua
 require("rex-annotate").setup{
-  python = "/usr/bin/python3",   -- run bin/rex-annotate with this interpreter
-  bin = "/path/to/rex-annotate", -- where bin/rex-annotate is, if not found next to the Lua module
+  bin = "/path/to/rex-annotate", -- the program, if it isn't the bin/rex-annotate that install.sh builds
   copy = true,                   -- also run Rex's Copy action before reading the clipboard
   bounds = {                     -- floating window positions, as fractions of the window
     annotate = { 0.15, 0.15, 0.7, 0.6 },
@@ -172,32 +199,20 @@ require("rex-annotate").setup{
 ## Tests
 
 ```sh
-python3 -m pytest
+cargo test
+python3 -m pytest   # needs Python 3.9 or later
 ```
 
-Or with [mise](https://mise.jdx.dev), which sets up Python and a `.venv` with pytest:
+Or with [mise](https://mise.jdx.dev), which sets up Rust, Python and a `.venv` with pytest:
 
 ```sh
-mise run setup   # once
-mise run test
-```
-
-The tests use temporary store directories and a stand-in `rex` CLI. If `luac`, `luajit` or `lua` is installed they check the Lua module's syntax, and if the real `rex` CLI is found they load a config that requires the module with `rex config check`.
-
-The plugin is being ported to Rust (`Cargo.toml`, `src/`). So far that's the store, which writes the same files as the Python one, the display names and pasted Markdown, the client that calls the `rex` CLI, clipboard access, both windows, and every CLI command. The plugin still opens the Python windows. Run the Rust commands with `cargo run -- <command>`. The Rust `paste --send` differs in one case: if the paste works but pressing Enter fails, it still moves the annotations to history, recorded as pasted without Enter, so pasting again doesn't repeat them. `tests/test_annotate_window.py` and `tests/test_manager_window.py` run the Rust windows in a pseudo-terminal with stand-in clipboard tools and a stand-in `rex`. `tests/test_cli.py` runs on both CLIs, and `tests/test_cli_parity.py` runs one sequence of commands on both and compares the output, the files and the calls to a stand-in `rex`, with timestamps replaced by `<TIME>`. `tests/fixtures/make_fixtures.py` has the Python code run fixed inputs (the store operations in `tests/fixtures/store/scenario.json`, the Markdown and names cases in the script) and writes what it produces; the Rust tests run the same inputs and must produce the same bytes.
-
-The Rust annotate window (`rex-annotate annotate`) differs from the Python one in a few ways:
-
-- Esc or Ctrl+C with a comment typed asks first; press it again to discard the comment. Any other key takes the question back.
-- If saving fails, the window stays open with the comment and shows the error.
-- Ctrl+Z undoes the last edit; a paste is one edit.
-- Long comments wrap between words, and Tab inserts spaces up to the next multiple of four columns.
-- Words also end at punctuation.
-
-```sh
+mise run setup       # once
+mise run test        # pytest
 mise run test:rust   # cargo test
 mise run lint:rust   # cargo fmt --check and clippy
 ```
+
+The pytest tests run the program's commands, and its windows in a pseudo-terminal, with temporary store directories and stand-ins for `rex` and the clipboard tools. They build the program with `cargo build` first, or use the one `$REX_ANNOTATE_RUST_BIN` names. If `luajit` or `lua` is installed they also run the Lua module, and if the real `rex` CLI is found they load a config that requires the module with `rex config check`.
 
 `tests/e2e/run_e2e.py` tests the installed plugin in the running Rex app on macOS. It opens a session of its own, presses ⌘A, ⌘S, ⇧⌘S and ⇧⌘A as real key presses (posted with CoreGraphics), checks the windows, the store and what was pasted, then removes the session and its store file and puts your clipboard text back. The terminal app you run it from needs Accessibility access, to post the keys, and Automation (System Events) access, to check that Rex is in front. Rex comes to the front while it runs, so don't type until it switches back (`--back-to APP`, default Ghostty).
 
@@ -208,14 +223,14 @@ mise run e2e:measure    # then time 5 annotate → save → paste runs (--measur
 
 `--measure` prints how long each part takes, seen from outside (key press to window, to selection, to pasted text, to the store) and from inside the plugin's own processes (each `rex` call, the clipboard read, the wait for the copy, the store).
 
-`tests/integration/headless.py` tests the plugin on Linux without the app. It starts its own X server (Xvfb, for the clipboard) and its own Rex server in a temporary folder, loads a config that requires the plugin, runs the actions with `rex do`, types into the windows with `rex send` and `rex send-key`, and checks the store and the pasted text. It needs `rex`, `Xvfb` and `xclip`, and refuses to run anywhere but Linux. On a Mac, run it in a throwaway Ubuntu container instead (`$CONTAINER_CLI`, default `docker`):
+`tests/integration/headless.py` tests the plugin on Linux without the app. It starts its own X server (Xvfb, for the clipboard) and its own Rex server in a temporary folder, loads a config that requires the plugin, runs the actions with `rex do`, types into the windows with `rex send` and `rex send-key`, and checks the store and the pasted text. It needs `rex`, `Xvfb`, `xclip` and the built `bin/rex-annotate`, and refuses to run anywhere but Linux. On a Mac, run it in a throwaway Ubuntu container instead (`$CONTAINER_CLI`, default `docker`):
 
 ```sh
 mise run integration             # on Linux
 mise run integration:container   # anywhere with a container runtime
 ```
 
-CI (`.github/workflows/ci.yml`) runs the unit tests on Linux and macOS, and on the oldest supported Python, then the headless integration test on Linux with the real `rex`. On macOS it installs the Rex app, so the tests also use the CLI inside it.
+CI (`.github/workflows/ci.yml`) runs the Rust and pytest tests on Linux and macOS, pytest once more on the oldest supported Python, and the headless integration test on Linux with the real `rex`. On macOS it installs the Rex app, so the tests also use the CLI inside it.
 
 ### Timing log
 

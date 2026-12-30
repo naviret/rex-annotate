@@ -6,12 +6,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
-use crate::store::{self, JsonObject, Session};
+use crate::store::{self, Block, SeenBlock, Session, Window};
 use crate::system::process;
-use crate::text::names::text;
 use crate::trace::Trace;
+
+/// A JSON object.
+pub type JsonObject = Map<String, Value>;
 
 /// Where the Rex app keeps the server it runs, under the home folder.
 const SERVER_CLI: &str =
@@ -134,14 +136,14 @@ impl<'a> Rex<'a> {
             .collect())
     }
 
-    /// The session and block records for a block. What Rex can't tell is left out, down to
-    /// only the IDs.
-    pub fn context(&self, session_id: &str, block_id: &str) -> (Session, JsonObject) {
+    /// A block's session and the block as Rex shows them. What Rex can't tell is empty, down
+    /// to only the IDs.
+    pub fn context(&self, session_id: &str, block_id: &str) -> (Session, SeenBlock) {
         let mut session = Session {
             id: session_id.to_string(),
             ..Session::default()
         };
-        let mut block = JsonObject::from_iter([("id".to_string(), Value::from(block_id))]);
+        let mut block = JsonObject::new();
         if let Ok(view) = self.call("session.view", &json!({"session_id": session_id}), Some(session_id)) {
             session.label = text(Some(&view), "label").to_string();
             if let Some((label, window)) = find_block(&view, block_id) {
@@ -154,7 +156,7 @@ impl<'a> Rex<'a> {
         }
         let cwd = self.cwd(session_id, block_id);
         block.insert("cwd".to_string(), Value::from(cwd));
-        (session, block)
+        (session, seen_block(block_id, &block))
     }
 
     /// The folder a block's foreground program runs in, else the one its shell last
@@ -252,6 +254,35 @@ fn find_block(view: &JsonObject, block_id: &str) -> Option<(Value, Value)> {
         }
     }
     None
+}
+
+/// A block from its record: `label`, `title`, `cwd` and a `window` with `id`, `label` and
+/// `index`. Values of another type count as missing, and so does an index below 1.
+pub fn seen_block(block_id: &str, record: &JsonObject) -> SeenBlock {
+    let window = record.get("window").and_then(Value::as_object);
+    let index = window.and_then(|w| w.get("index")).and_then(Value::as_u64);
+    let string = |key| text(Some(record), key).to_string();
+    SeenBlock {
+        id: block_id.to_string(),
+        block: Block {
+            window: Some(text(window, "id").to_string()).filter(|id| !id.is_empty()),
+            label: string("label"),
+            title: string("title"),
+            cwd: string("cwd"),
+        },
+        window: Window {
+            label: text(window, "label").to_string(),
+            index: index.filter(|n| *n >= 1),
+        },
+    }
+}
+
+/// A string field of a record, or "" when the record, the field or a string value is missing.
+pub fn text<'a>(record: Option<&'a JsonObject>, key: &str) -> &'a str {
+    record
+        .and_then(|r| r.get(key))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
 }
 
 /// The objects in a record's array field; none if it is missing.

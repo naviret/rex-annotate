@@ -112,16 +112,17 @@ def test_lua_and_rust_find_a_block_the_same_way(tmp_path, data_dir, rust_bin, fa
     r = run_annotate(tmp_path, view, block_id, rust_bin)
     assert r.returncode == 0, r.stderr
     context = json.loads(r.stdout)
-    # The store leaves out empty fields.
-    block = {k: v for k, v in context["block"].items() if v != ""}
+    # The label is missing when Rex doesn't know the block.
+    block = {"label": "", **context["block"]}
 
     monkeypatch.setenv("FAKE_REX_DATA", json.dumps({
         "session.view": view, "block.method:title": {"title": "vim"}, "block.method:pwd": {"pwd": "/work"}}))
     cli = [rust_bin, "--data-dir", data_dir]
     subprocess.run([*cli, "add", "--session", SESSION, "--block", block_id, "--selection", "x"], check=True)
     (doc,) = json.loads(subprocess.run([*cli, "list", "--json"], check=True, capture_output=True).stdout)
-    saved = doc["blocks"][block_id]
-    del saved["seen_at"]
+    saved = {"id": block_id, **doc["blocks"][block_id]}
+    if "window" in saved:
+        saved["window"] = {"id": saved["window"], **doc["windows"][saved["window"]]}
     assert (context["session"], block) == (doc["session"], saved)
 
 

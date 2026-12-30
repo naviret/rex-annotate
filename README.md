@@ -132,7 +132,7 @@ def login(user):
 
 Names follow Rex's: a block shows its label if you renamed it, otherwise the terminal's title, otherwise its short ID (the last six hex digits); a window shows its label if you renamed it, otherwise `tab N`.
 
-Pasting always moves the pasted annotations to history, recording when, into which block, and whether Enter was sent. Restore them from the manager if you need them again.
+Pasting always moves the pasted annotations to history, recording when, into which block, and whether Enter was pressed. Restore them from the manager if you need them again.
 
 ## Storage
 
@@ -142,17 +142,16 @@ One JSON file per Rex session in `$XDG_DATA_HOME/rex-annotate/` (default `~/.loc
 {
   "version": 1,
   "session": {"id": "session:…", "label": "my-project"},
-  "blocks": {
-    "block:…": {"id": "block:…", "label": "shell", "title": "", "cwd": "/work/src/api",
-                "window": {"id": "window:…", "label": "Window 8082d101", "index": 1}}
-  },
+  "windows": {"window:…": {"label": "Window 8082d101", "index": 1}},
+  "blocks": {"block:…": {"window": "window:…", "label": "shell", "title": "", "cwd": "/work/src/api"}},
   "pending": [{"id": "a1", "block": "block:…", "captured_at": "…", "selection": "…", "comment": "…"}],
-  "history": [{"id": "p3", "pasted_at": "…", "into": "block:…", "into_name": "…", "sent": true, "annotations": ["…"]}],
+  "history": [{"id": "p3", "pasted_at": "…", "pasted_into": "block:…", "pasted_into_name": "…", "pressed_enter": true,
+               "annotations": ["…"]}],
   "next_id": 4
 }
 ```
 
-Full session, window and block IDs are stored, along with the names, tab index, terminal title and working directory as they were when you annotated. Every change is made under a per-session lock and written to a temp file that replaces the old one, so the windows and the CLI can work on the same session at once.
+Full session, window and block IDs are stored, along with the names, tab index, terminal title and working directory each window and block had when you last annotated it or pasted into it. Every change is made under a per-session lock and written to a temp file that replaces the old one, so the windows and the CLI can work on the same session at once.
 
 Rex runs the Lua actions and the windows with its own environment, so an `XDG_DATA_HOME` set only in your shell's startup files may not reach them. Use `data_dir` to pin the location:
 

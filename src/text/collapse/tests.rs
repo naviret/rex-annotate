@@ -1,5 +1,4 @@
 use super::*;
-use crate::store::JsonObject;
 
 #[test]
 fn collapse_keeps_the_first_and_last_lines() {
@@ -24,7 +23,6 @@ fn ann(selection: &str, comment: &str) -> Annotation {
         selection: selection.to_string(),
         comment: comment.to_string(),
         edited_at: None,
-        unknown_fields: JsonObject::new(),
     }
 }
 

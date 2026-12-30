@@ -4,68 +4,66 @@
     "id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e",
     "label": "gentle-marsh"
   },
+  "windows": {
+    "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3": {
+      "label": "api",
+      "index": 2
+    },
+    "window:01a25b89-ba8e-791c-86e2-7aa6e8b4eeee": {
+      "label": "logs",
+      "index": 3
+    },
+    "window:01a25b89-ba8e-791c-86e2-7aa6e8b4ffff": {
+      "label": "Window 1",
+      "index": 1
+    }
+  },
   "blocks": {
     "block:01a25b89-ba6c-7789-a541-dce7b2190cc8": {
-      "id": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
+      "window": "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3",
       "label": "shell",
       "title": "make test",
-      "cwd": "/work/api",
-      "window": {
-        "id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3",
-        "label": "api",
-        "index": 2
-      },
-      "seen_at": "2026-12-20T08:00:16Z",
-      "pid": 4242
-    },
-    "block:01a25b89-ba6c-7789-a541-dce7b258f87c": {
-      "id": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
-      "label": "claude",
-      "title": "claude",
-      "window": {
-        "id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b4ffff",
-        "label": "Window 1",
-        "index": 1
-      },
-      "seen_at": "2026-12-20T08:00:07Z"
+      "cwd": "/work/api"
     },
     "block:01a25b89-ba6c-7789-a541-dce7b258aaaa": {
-      "id": "block:01a25b89-ba6c-7789-a541-dce7b258aaaa",
+      "window": "window:01a25b89-ba8e-791c-86e2-7aa6e8b4eeee",
       "label": "logs",
-      "window": {
-        "id": "window:01a25b89-ba8e-791c-86e2-7aa6e8b4eeee",
-        "label": "logs",
-        "index": 3
-      },
-      "seen_at": "2026-12-20T08:00:11Z"
+      "title": "",
+      "cwd": ""
+    },
+    "block:01a25b89-ba6c-7789-a541-dce7b258f87c": {
+      "window": "window:01a25b89-ba8e-791c-86e2-7aa6e8b4ffff",
+      "label": "claude",
+      "title": "claude",
+      "cwd": ""
     }
   },
   "pending": [
     {
       "id": "a1",
       "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-      "captured_at": "2026-12-20T08:00:01Z",
+      "captured_at": "2026-12-20T08:00:00Z",
       "selection": "$ make test\n\tFAIL \u001b[31mtest_paste\u001b[0m ✗\nbell\u0007 del   ok 🎉 café",
       "comment": "why does \"make\" print \\ here?"
     },
     {
       "id": "a3",
       "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-      "captured_at": "2026-12-20T08:00:05Z",
+      "captured_at": "2026-12-20T08:00:02Z",
       "selection": "pasted one",
       "comment": "sent already"
     },
     {
       "id": "a5",
       "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-      "captured_at": "2026-12-20T08:00:10Z",
+      "captured_at": "2026-12-20T08:00:05Z",
       "selection": "merges into the block info",
       "comment": ""
     },
     {
       "id": "a9",
       "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-      "captured_at": "2026-12-20T08:00:17Z",
+      "captured_at": "2026-12-20T08:00:09Z",
       "selection": "after the clear",
       "comment": ""
     }
@@ -73,15 +71,15 @@
   "history": [
     {
       "id": "p8",
-      "pasted_at": "2026-12-20T08:00:15Z",
-      "into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
-      "into_name": "",
-      "sent": false,
+      "pasted_at": "2026-12-20T08:00:08Z",
+      "pasted_into": "block:01a25b89-ba6c-7789-a541-dce7b258f87c",
+      "pasted_into_name": "",
+      "pressed_enter": false,
       "annotations": [
         {
           "id": "a7",
           "block": "block:01a25b89-ba6c-7789-a541-dce7b2190cc8",
-          "captured_at": "2026-12-20T08:00:14Z",
+          "captured_at": "2026-12-20T08:00:07Z",
           "selection": "third",
           "comment": "goes and comes back"
         }

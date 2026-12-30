@@ -140,7 +140,7 @@ fn render_json_and_move_to_history() {
         &["move-to-history", "--session", S, "--block", B, "--ids", "a1", "zz"],
         "",
     );
-    assert_eq!(r.out, "{\"moved\":1,\"into_name\":\"? / window ? / 190cc8\"}\n");
+    assert_eq!(r.out, "{\"into_name\":\"? / window ? / 190cc8\",\"moved\":1}\n");
 }
 
 #[test]
@@ -208,8 +208,8 @@ fn add_asks_rex_for_names() {
     assert_eq!((r.code, r.err.as_str()), (0, ""));
     let doc = Store::new(dir.path()).load(S).unwrap();
     assert_eq!(doc.session.label, "gentle-marsh");
-    assert_eq!(doc.blocks[B]["title"], "vim main.py");
-    assert_eq!(doc.blocks[B]["cwd"], "/h/u/projects/api");
+    assert_eq!(doc.blocks[B].title, "vim main.py");
+    assert_eq!(doc.blocks[B].cwd, "/h/u/projects/api");
 }
 
 #[test]
@@ -222,8 +222,8 @@ fn add_without_a_rex_cli_saves_only_the_ids() {
     );
     assert_eq!((r.code, r.out.as_str(), r.err.as_str()), (0, "a1\n", ""));
     let doc = Store::new(dir.path()).load(S).unwrap();
-    let keys: Vec<&String> = doc.blocks[B].as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["id", "seen_at"]);
+    assert_eq!(doc.blocks, BTreeMap::from([(B.to_string(), Block::default())]));
+    assert!(doc.windows.is_empty());
 }
 
 #[test]

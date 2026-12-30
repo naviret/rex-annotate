@@ -1,43 +1,47 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::store::Store;
+use crate::store::tests::{paste, session_doc};
+use crate::system::rex::seen_block;
+use crate::text::markdown;
 
 const SESSION: &str = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e";
 const BLOCK: &str = "block:01a25b89-ba6c-7789-a541-dce7b2190cc8";
 const OTHER_BLOCK: &str = "block:01a25b89-ba6c-7789-a541-dce7b258f87c";
 const WINDOW: &str = "window:01a25b89-ba8e-791c-86e2-7aa6e8b49aa3";
 
-fn doc(id: &str, label: &str, blocks: Value, pending: Value, history: Value) -> SessionDoc {
-    serde_json::from_value(json!({
-        "version": 1, "session": {"id": id, "label": label},
-        "blocks": blocks, "pending": pending, "history": history,
+fn doc(id: &str, label: &str, windows: Value, blocks: Value, pending: Value, history: Value) -> SessionDoc {
+    session_doc(json!({
+        "session": {"id": id, "label": label},
+        "windows": windows, "blocks": blocks, "pending": pending, "history": history,
     }))
-    .unwrap()
 }
 
 /// A closed session, an open one, and the current one with two windows and a paste.
 fn docs() -> Vec<SessionDoc> {
     let closed = json!([{"id": "a1", "block": "block:x", "captured_at": "2026-12-20T00:00:00Z", "selection": "q"}]);
     let other = json!([{"id": "a1", "block": "block:y", "captured_at": "2026-12-18T00:00:00Z", "selection": "r"}]);
+    let windows = json!({
+        WINDOW: {"label": "Window 1", "index": 2},
+        "window:w1": {"label": "build", "index": 1},
+    });
     let blocks = json!({
-        BLOCK: {
-            "label": "shell", "title": "vim", "cwd": "/srv/Api",
-            "window": {"id": WINDOW, "label": "Window 1", "index": 2},
-        },
-        OTHER_BLOCK: {"label": "logs", "window": {"id": "window:w1", "label": "build", "index": 1}},
+        BLOCK: {"window": WINDOW, "label": "shell", "title": "vim", "cwd": "/srv/Api"},
+        OTHER_BLOCK: {"window": "window:w1", "label": "logs"},
     });
     let pending = json!([
         {"id": "a1", "block": BLOCK, "captured_at": "2026-12-19T10:00:00Z", "selection": "x\ny", "comment": "note"},
         {"id": "a2", "block": OTHER_BLOCK, "captured_at": "2026-12-19T10:01:00Z", "selection": "z"},
     ]);
     let history = json!([{
-        "id": "p3", "pasted_at": "2026-12-19T11:00:00Z", "into": BLOCK, "into_name": "gentle-marsh / tab 2 / vim",
-        "sent": true, "annotations": [{"id": "a0", "block": BLOCK, "selection": "old"}],
+        "id": "p3", "pasted_at": "2026-12-19T11:00:00Z", "pasted_into": BLOCK,
+        "pasted_into_name": "gentle-marsh / tab 2 / vim", "pressed_enter": true, "annotations": [{"id": "a0", "block": BLOCK, "selection": "old"}],
     }]);
     vec![
-        doc("session:gone", "old-work", json!({}), closed, json!([])),
-        doc("session:open", "restless-atoll", json!({}), other, json!([])),
-        doc(SESSION, "gentle-marsh", blocks, pending, history),
+        doc("session:gone", "old-work", json!({}), json!({}), closed, json!([])),
+        doc("session:open", "restless-atoll", json!({}), json!({}), other, json!([])),
+        doc(SESSION, "gentle-marsh", windows, blocks, pending, history),
     ]
 }
 
@@ -98,10 +102,10 @@ fn pending_tab() {
 fn history_tab() {
     let mut docs = docs();
     let older = json!({
-        "id": "p1", "pasted_at": "soon", "into": BLOCK,
+        "id": "p1", "pasted_at": "soon", "pasted_into": BLOCK,
         "annotations": [{"id": "a8", "block": BLOCK, "selection": "b"}, {"id": "a9", "block": BLOCK, "comment": "c"}],
     });
-    docs[2].history.insert(0, serde_json::from_value(older).unwrap());
+    docs[2].history.insert(0, paste(older));
     let sessions = build_with_rex(&docs, Tab::History);
     assert_eq!(labels(&sessions), ["gentle-marsh"]);
     assert_eq!(item_ids(&sessions[0]), ["a0", "a8", "a9"]);
@@ -120,26 +124,35 @@ fn history_tab() {
 }
 
 #[test]
-fn a_window_is_named_and_placed_as_its_latest_block_saved_it() {
-    let block = |window: &str, label: &str, index: u64, seen_at: &str| {
-        let window = json!({"id": window, "label": label, "index": index});
-        json!({"window": window, "seen_at": seen_at})
+fn a_renamed_window_shows_its_new_name_for_every_block() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    let annotate = |block_id: &str, window_label: &str| {
+        let record = json!({"label": "claude", "window": {"id": WINDOW, "label": window_label, "index": 2}});
+        let block = seen_block(block_id, record.as_object().unwrap());
+        store
+            .add_annotation(SESSION, &block, "x", "", Some("gentle-marsh"))
+            .unwrap();
     };
-    let blocks = json!({
-        "older": block("w1", "api", 1, "2026-12-19T10:00:00Z"),
-        "newest": block("w1", "backend", 3, "2026-12-19T12:00:00Z"),
-        "old": block("w1", "server", 1, "2026-12-19T11:00:00Z"),
-        "other": block("w2", "docs", 2, "2026-12-19T09:00:00Z"),
-    });
-    let pending = json!([
-        {"id": "a1", "block": "older"}, {"id": "a2", "block": "newest"},
-        {"id": "a3", "block": "old"}, {"id": "a4", "block": "other"},
-    ]);
-    let docs = [doc(SESSION, "gentle-marsh", blocks, pending, json!([]))];
+    annotate(BLOCK, "api");
+    annotate(OTHER_BLOCK, "backend");
+    let docs = [store.load(SESSION).unwrap()];
     let sessions = build_with_rex(&docs, Tab::Pending);
-    let windows = &sessions[0].children;
-    assert_eq!(labels(windows), ["docs", "backend"]);
-    assert_eq!(item_ids(&windows[1]), ["a1", "a2", "a3"]);
+    let expected = [
+        "gentle-marsh",
+        "  backend",
+        "    claude",
+        "      \"x\"",
+        "    claude",
+        "      \"x\"",
+    ];
+    assert_eq!(outline(&sessions, &Folds::new()), expected);
+    let pasted = markdown::render(&docs[0].pending_items(), "");
+    assert_eq!(
+        pasted.matches("(gentle-marsh / backend / claude)").count(),
+        2,
+        "{pasted}"
+    );
 }
 
 #[test]
@@ -168,7 +181,7 @@ fn sessions_are_ordered_by_latest_activity() {
             .map(|t| json!({"id": "a1", "block": "b", "captured_at": t}))
             .collect();
         let history: Vec<Value> = pasted.iter().map(|t| json!({"id": "p1", "pasted_at": t})).collect();
-        doc(id, id, json!({}), json!(pending), json!(history))
+        doc(id, id, json!({}), json!({}), json!(pending), json!(history))
     };
     let docs = [
         session("garbled", &["yesterday"], &[]),
@@ -195,23 +208,26 @@ fn unfolded(node: &Node) -> Folds {
 
 #[test]
 fn windows_without_an_index_come_last() {
-    let window = |id: &str, index: Value| json!({"window": {"id": id, "label": id, "index": index}});
+    let windows = json!({
+        "no index": {"label": "no index"},
+        "nine": {"label": "nine", "index": 9},
+        "ten": {"label": "ten", "index": 10},
+    });
     let blocks = json!({
         "none": {"label": "none"},
-        "null": window("null", Value::Null),
-        "zero": window("zero", json!(0)),
-        "ten": window("ten", json!(10)),
-        "nine": window("nine", json!(9)),
-        "ten too": window("ten", json!(10)),
+        "no index": {"window": "no index"},
+        "ten": {"window": "ten"},
+        "nine": {"window": "nine"},
+        "ten too": {"window": "ten"},
     });
-    let pending: Vec<Value> = ["unknown", "none", "null", "zero", "ten", "nine", "ten too"]
+    let pending: Vec<Value> = ["unknown", "none", "no index", "ten", "nine", "ten too"]
         .iter()
         .map(|block| json!({"id": block, "block": block}))
         .collect();
-    let docs = [doc(SESSION, "s", blocks, json!(pending), json!([]))];
+    let docs = [doc(SESSION, "s", windows, blocks, json!(pending), json!([]))];
     let sessions = build(&docs, Tab::Pending, SESSION, None);
     let windows = &sessions[0].children;
-    assert_eq!(labels(windows), ["nine", "ten", "window ?", "null", "zero"]);
+    assert_eq!(labels(windows), ["nine", "ten", "window ?", "no index"]);
     assert_eq!(item_ids(&windows[1]), ["ten", "ten too"]);
     assert_eq!(windows[2].key.part, Part::Window(None));
     assert_eq!(item_ids(&windows[2]), ["unknown", "none"]);
@@ -223,7 +239,14 @@ fn a_block_groups_its_annotations() {
         {"id": "a1", "block": BLOCK}, {"id": "a2", "block": OTHER_BLOCK}, {"id": "a3", "block": BLOCK},
     ]);
     let cwd = store::home_dir().join("api");
-    let docs = [doc(SESSION, "s", json!({BLOCK: {"cwd": cwd}}), pending, json!([]))];
+    let docs = [doc(
+        SESSION,
+        "s",
+        json!({}),
+        json!({BLOCK: {"cwd": cwd}}),
+        pending,
+        json!([]),
+    )];
     let sessions = build(&docs, Tab::Pending, SESSION, None);
     assert_eq!(item_ids(&sessions[0]), ["a1", "a2", "a3"]);
     let blocks = &sessions[0].children[0].children;
@@ -274,13 +297,12 @@ fn folds_and_keys_survive_a_reload() {
     assert_eq!(outline(&sessions, &folds), expected);
 
     // Everything is relabelled and moved, and an annotation is new.
-    let block = docs[2].blocks[BLOCK].as_object_mut().unwrap();
-    block["title"] = json!("make");
-    block["window"]["index"] = json!(1);
-    docs[2].blocks[OTHER_BLOCK]["window"]["index"] = json!(2);
+    docs[2].blocks.get_mut(BLOCK).unwrap().title = "make".to_string();
+    docs[2].windows.get_mut(WINDOW).unwrap().index = Some(1);
+    docs[2].windows.get_mut("window:w1").unwrap().index = Some(2);
     docs[2].pending[0].comment = "edited".to_string();
     let new = json!({"id": "a4", "block": BLOCK, "selection": "new"});
-    docs[2].pending.insert(0, serde_json::from_value(new).unwrap());
+    docs[2].pending.insert(0, store::tests::annotation(new));
     docs.reverse();
     let sessions = build_with_rex(&docs, Tab::Pending);
     assert_eq!(outline(&sessions, &folds)[..3], ["gentle-marsh", "  tab 1", "  build"]);

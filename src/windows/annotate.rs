@@ -8,7 +8,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 
-use crate::store::{self, JsonObject, Session, Store};
+use crate::store::{self, SeenBlock, Session, Store};
 use crate::system::clipboard::{self, ClipboardError};
 use crate::text::collapse::collapse;
 use crate::text::names;
@@ -22,7 +22,7 @@ use crate::windows::terminal::{Screen, is_cancel, is_control};
 
 /// Open the window on the selection in the clipboard, and save an annotation or cancel.
 /// `find_records` gives the session and block records.
-pub fn run(store: &Store, trace: &Trace, find_records: impl FnOnce() -> (Session, JsonObject)) -> io::Result<()> {
+pub fn run(store: &Store, trace: &Trace, find_records: impl FnOnce() -> (Session, SeenBlock)) -> io::Result<()> {
     let mut screen = Screen::open()?;
     screen.draw(|frame| frame.render_widget(" rex-annotate: reading the selection…", frame.area()))?;
     trace.mark("window drawn", &[]);
@@ -69,7 +69,7 @@ enum Action {
 
 struct AnnotateWindow {
     session: Session,
-    block: JsonObject,
+    block: SeenBlock,
     pending_count: usize,
     /// The clipboard's text exactly as read; "" if it can't be read.
     selection: String,
@@ -82,7 +82,7 @@ struct AnnotateWindow {
 }
 
 impl AnnotateWindow {
-    fn new(session: Session, block: JsonObject, pending_count: usize) -> AnnotateWindow {
+    fn new(session: Session, block: SeenBlock, pending_count: usize) -> AnnotateWindow {
         AnnotateWindow {
             session,
             block,
@@ -164,12 +164,9 @@ impl AnnotateWindow {
     }
 
     fn draw_title(&self, frame: &mut Frame, area: Rect) {
-        let block_id = names::text(Some(&self.block), "id");
-        let mut place = names::location(&self.session, Some(&self.block), block_id);
-        let cwd = names::tilde(
-            names::text(Some(&self.block), "cwd"),
-            &store::home_dir().to_string_lossy(),
-        );
+        let SeenBlock { id, block, window } = &self.block;
+        let mut place = names::location(&self.session, Some(window), Some(block), id);
+        let cwd = names::tilde(&block.cwd, &store::home_dir().to_string_lossy());
         if !cwd.is_empty() {
             place = format!("{place}   {cwd}");
         }

@@ -5,11 +5,10 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use jiff::Timestamp;
-use serde_json::Value;
 
-use crate::store::{self, Annotation, AnnotationHistory, Item, JsonObject, SessionDoc};
+use crate::store::{self, Annotation, AnnotationHistory, Item, SessionDoc};
 use crate::text::collapse::first_lines;
-use crate::text::names::{self, text};
+use crate::text::names;
 use crate::text::time::short_time_now;
 
 /// Which annotations the tree shows.
@@ -150,24 +149,15 @@ pub fn visible_rows<'tree, 'docs>(sessions: &'tree [Node<'docs>], folds: &Folds)
 
 /// The windows with pending annotations, by index; those without one come last.
 fn pending_nodes<'docs>(doc: &'docs SessionDoc) -> Vec<Node<'docs>> {
-    let mut windows = group_by(doc.pending_items(), |annotation| {
-        let id = text(window_info(doc, &annotation.block), "id");
-        (!id.is_empty()).then(|| id.to_string())
-    });
-    // Each block saves its own copy of its window's info, and the copies can differ. Use the
-    // one from the block seen last.
-    let latest_info = |items: &[Item<'docs>]| {
-        let blocks = items.iter().map(|(_, annotation)| annotation.block.as_str());
-        let latest = blocks.max_by_key(|id| store::moment(text(block_info(doc, id), "seen_at")))?;
-        window_info(doc, latest)
-    };
-    windows.sort_by_key(|(_, items)| names::window_index(latest_info(items)).unwrap_or(u64::MAX));
+    let mut windows = group_by(doc.pending_items(), |annotation| doc.window_id_of(&annotation.block));
+    let window_info = |id: Option<&str>| doc.windows.get(id?);
+    windows.sort_by_key(|(id, _)| window_info(*id).and_then(|window| window.index).unwrap_or(u64::MAX));
     windows
         .into_iter()
         .map(|(id, items)| Node {
-            key: NodeKey::new(doc, Part::Window(id)),
+            key: NodeKey::new(doc, Part::Window(id.map(str::to_string))),
             kind: NodeKind::Window,
-            label: names::window_name(latest_info(&items)),
+            label: names::window_name(window_info(id), id),
             detail: String::new(),
             children: block_nodes(doc, items.clone()),
             items,
@@ -181,12 +171,12 @@ fn block_nodes<'docs>(doc: &'docs SessionDoc, items: Vec<Item<'docs>>) -> Vec<No
     group_by(items, |annotation| annotation.block.as_str())
         .into_iter()
         .map(|(id, items)| {
-            let block = block_info(doc, id);
+            let block = doc.blocks.get(id);
             Node {
                 key: NodeKey::new(doc, Part::Block(id.to_string())),
                 kind: NodeKind::Block,
                 label: names::block_name(block, id),
-                detail: names::tilde(text(block, "cwd"), &home.to_string_lossy()),
+                detail: names::tilde(block.map_or("", |b| &b.cwd), &home.to_string_lossy()),
                 children: annotation_nodes(&items),
                 items,
             }
@@ -246,7 +236,11 @@ fn annotation_history_label(entry: &AnnotationHistory) -> String {
     } else {
         entry.pasted_into_name.clone()
     };
-    let how = if entry.sent { "pasted + Enter" } else { "pasted only" };
+    let how = if entry.pressed_enter {
+        "pasted + Enter"
+    } else {
+        "pasted only"
+    };
     format!("Pasted {} → {into} ({how})", short_time_now(&entry.pasted_at))
 }
 
@@ -256,15 +250,6 @@ fn last_activity(doc: &SessionDoc) -> Option<Timestamp> {
     let captured = doc.pending.iter().map(|a| &a.captured_at);
     let pasted = doc.history.iter().map(|p| &p.pasted_at);
     captured.chain(pasted).filter_map(|time| store::moment(time)).max()
-}
-
-/// What is known of a block, from its session's file.
-pub fn block_info<'docs>(doc: &'docs SessionDoc, block_id: &str) -> Option<&'docs JsonObject> {
-    doc.blocks.get(block_id).and_then(Value::as_object)
-}
-
-fn window_info<'docs>(doc: &'docs SessionDoc, block_id: &str) -> Option<&'docs JsonObject> {
-    block_info(doc, block_id)?.get("window")?.as_object()
 }
 
 /// The items grouped by `key`. Groups are in the order of their first item, and items keep

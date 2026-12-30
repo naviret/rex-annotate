@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::store::SessionDoc;
+use crate::store::tests::session_doc;
 
 const BLOCK: &str = "block:01a25b89-ba6c-7789-a541-dce7b2190cc8";
 const OTHER_BLOCK: &str = "block:01a25b89-ba6c-7789-a541-dce7b258f87c";
@@ -20,12 +21,12 @@ fn read(name: &str) -> String {
 /// A session with two blocks in two windows; the first block has two annotations around
 /// one in the second.
 fn doc() -> SessionDoc {
-    serde_json::from_value(json!({
-        "version": 1,
+    session_doc(json!({
         "session": {"id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e", "label": "gentle-marsh"},
+        "windows": {"window:1": {"label": "Window 1", "index": 1}, "window:2": {"label": "review", "index": 2}},
         "blocks": {
-            BLOCK: {"label": "shell", "title": "", "cwd": "/h/u/projects/api", "window": {"label": "Window 1", "index": 1}},
-            OTHER_BLOCK: {"label": "claude", "cwd": "/srv", "window": {"label": "review", "index": 2}},
+            BLOCK: {"window": "window:1", "label": "shell", "cwd": "/h/u/projects/api"},
+            OTHER_BLOCK: {"window": "window:2", "label": "claude", "cwd": "/srv"},
         },
         "pending": [
             {"id": "a1", "block": BLOCK, "captured_at": "2026-12-19T10:00:00Z", "selection": "make test\nFAILED\n", "comment": "why?"},
@@ -33,7 +34,6 @@ fn doc() -> SessionDoc {
             {"id": "a3", "block": BLOCK, "captured_at": "2026-12-19T10:02:00Z", "selection": "", "comment": "only a note"},
         ],
     }))
-    .unwrap()
 }
 
 #[test]
@@ -127,12 +127,10 @@ fn equal_timestamps_keep_input_order() {
     for (i, comment) in (4..).zip(&burst) {
         pending.push(note(&format!("a{i}"), BLOCK, 0, comment));
     }
-    let d: SessionDoc = serde_json::from_value(json!({
-        "version": 1,
+    let d: SessionDoc = session_doc(json!({
         "session": {"id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e", "label": "gentle-marsh"},
         "pending": pending,
-    }))
-    .unwrap();
+    }));
     let out = render(&d.pending_items(), "/h/u");
     let comments: Vec<&str> = out.lines().filter_map(|l| l.strip_prefix("> ")).collect();
     let mut expected = vec!["first", "third", "second"];
@@ -142,12 +140,10 @@ fn equal_timestamps_keep_input_order() {
 }
 
 fn comments(pending: Vec<Value>) -> Vec<String> {
-    let d: SessionDoc = serde_json::from_value(json!({
-        "version": 1,
+    let d: SessionDoc = session_doc(json!({
         "session": {"id": "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e", "label": "gentle-marsh"},
         "pending": pending,
-    }))
-    .unwrap();
+    }));
     let out = render(&d.pending_items(), "/h/u");
     out.lines()
         .filter_map(|l| l.strip_prefix("> "))

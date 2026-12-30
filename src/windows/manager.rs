@@ -774,7 +774,7 @@ impl<'a> Manager<'a> {
             return;
         };
         let (doc, _) = node.items[0];
-        let block = names::block_name(tree::block_info(doc, &annotation.block), &annotation.block);
+        let block = names::block_name(doc.blocks.get(&annotation.block), &annotation.block);
         let title = format!("Preview: {} · {block} · {}", annotation.id, node.detail);
         let inside = draw_box(frame, area, &title, ACCENT);
         draw_annotation(frame, inside, annotation);

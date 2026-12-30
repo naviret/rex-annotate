@@ -296,8 +296,8 @@ class Harness:
             raise Fail(f"rex do rex_annotate_paste: exit {code}: {err}")
         self.wait_screen(self.block, HEADING, "> " + self.comment, self.marker + " first line")
         doc = self.wait_store(0, 1)
-        if doc["history"][0]["sent"]:
-            raise Fail("the paste was recorded as sent")
+        if doc["history"][0]["pressed_enter"]:
+            raise Fail("the paste was recorded as followed by Enter")
         self.send_key(self.block, "ctrl+c")
         return f"{result.get('message', '')!s}; moved to history"
 
@@ -331,8 +331,8 @@ class Harness:
             raise Fail(f"cat did not receive the Markdown: {got[:300]!r}")
         if not got.endswith("\n"):
             raise Fail("Enter was not pressed after the paste")
-        if not doc["history"][-1]["sent"]:
-            raise Fail("the paste was not recorded as sent")
+        if not doc["history"][-1]["pressed_enter"]:
+            raise Fail("the paste was not recorded as followed by Enter")
         return f"{result.get('message', '')!s}; cat got {len(got)} bytes ending in a newline"
 
     def enter_fails(self) -> str:
@@ -342,8 +342,8 @@ class Harness:
             raise Fail(f"rex do rex_annotate_send did not report the failed Enter: exit {code}: {err}")
         self.wait_screen(self.block, "> " + ENTER_FAILS)
         doc = self.wait_store(0, 3)
-        if doc["history"][-1]["sent"]:
-            raise Fail("the paste was recorded as sent")
+        if doc["history"][-1]["pressed_enter"]:
+            raise Fail("the paste was recorded as followed by Enter")
         self.send_key(self.block, "ctrl+c")
         return "reported; the annotation still moved to history, as pasted only"
 

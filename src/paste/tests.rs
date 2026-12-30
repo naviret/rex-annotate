@@ -3,7 +3,7 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use super::*;
-use crate::store::{JsonObject, SessionDoc};
+use crate::store::{SeenBlock, SessionDoc};
 use crate::system::rex::tests::StandInRex;
 
 const SESSION: &str = "session:01a25b89-ba6c-75d4-b01a-eea06f9f134e";
@@ -15,7 +15,10 @@ const OTHER_BLOCK: &str = "block:01a25b89-ba6c-7789-a541-dce7b258f87c";
 fn store() -> (TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path());
-    let block = JsonObject::from_iter([("id".to_string(), Value::from(OTHER_BLOCK))]);
+    let block = SeenBlock {
+        id: OTHER_BLOCK.to_string(),
+        ..SeenBlock::default()
+    };
     for session in [SESSION, OTHER_SESSION] {
         store.add_annotation(session, &block, "selected", "why", None).unwrap();
     }
@@ -42,7 +45,7 @@ fn annotations_of_several_sessions_move_in_their_own_files() {
         let doc = store.load(id).unwrap();
         assert!(doc.pending.is_empty());
         let entry = &doc.history[0];
-        assert_eq!((entry.pasted_into.as_str(), entry.sent), (BLOCK, true));
+        assert_eq!((entry.pasted_into.as_str(), entry.pressed_enter), (BLOCK, true));
         assert_eq!(entry.pasted_into_name, pasted.into_name);
         assert_eq!(doc.blocks.contains_key(BLOCK), has_target_block);
     }
@@ -68,7 +71,7 @@ fn a_failed_enter_still_moves_the_annotations_as_not_sent() {
     assert_eq!(pasted.enter_error.unwrap().to_string(), "block.event: boom");
     let doc = store.load(SESSION).unwrap();
     assert!(doc.pending.is_empty());
-    assert!(!doc.history[0].sent);
+    assert!(!doc.history[0].pressed_enter);
 }
 
 #[test]

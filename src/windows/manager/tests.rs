@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::*;
+use crate::store::SeenBlock;
 use crate::system::clipboard::ClipboardError;
 use crate::system::rex::tests::StandInRex;
 
@@ -61,24 +62,25 @@ impl Setup {
             json!({"id": id, "block": block, "captured_at": "14:46",
                    "selection": format!("selection {id}\nmore\n"), "comment": comment})
         };
-        let block = |label: &str, window: &str, index: u64| {
-            json!({"label": label, "cwd": "/srv/api",
-                   "window": {"id": format!("window:{window}"), "label": window, "index": index}})
-        };
+        let block =
+            |label: &str, window: &str| json!({"window": window, "label": label, "title": "", "cwd": "/srv/api"});
         setup.write(json!({
             "version": 1,
             "session": {"id": SESSION, "label": "gentle-marsh"},
-            "blocks": {BLOCK: block("claude", "api", 1), "block:logs": block("logs", "build", 2)},
+            "windows": {"window:1": {"label": "api", "index": 1}, "window:2": {"label": "build", "index": 2}},
+            "blocks": {BLOCK: block("claude", "window:1"), "block:logs": block("logs", "window:2")},
             "pending": [
                 annotation("a1", BLOCK, "why?"), annotation("a2", BLOCK, ""), annotation("a3", "block:logs", "slow"),
             ],
-            "history": [{"id": "p6", "pasted_at": "13:00", "into": BLOCK, "into_name": "claude", "sent": true,
+            "history": [{"id": "p6", "pasted_at": "13:00", "pasted_into": BLOCK,
+                         "pasted_into_name": "claude", "pressed_enter": true,
                          "annotations": [annotation("a4", BLOCK, "old"), annotation("a5", BLOCK, "")]}],
             "next_id": 7,
         }));
         setup.write(json!({
             "version": 1,
             "session": {"id": OTHER_SESSION, "label": "restless-atoll"},
+            "windows": {},
             "blocks": {},
             "pending": [annotation("a1", "block:x", "elsewhere")],
             "history": [],
@@ -678,9 +680,11 @@ fn d_on_a_group_deletes_what_it_counted() {
     }
     go_to(&mut manager, "claude");
     keys(&mut manager, "d");
-    let block = json!({"id": BLOCK});
-    let block = block.as_object().unwrap();
-    setup.store.add_annotation(SESSION, block, "new", "", None).unwrap();
+    let block = SeenBlock {
+        id: BLOCK.to_string(),
+        ..SeenBlock::default()
+    };
+    setup.store.add_annotation(SESSION, &block, "new", "", None).unwrap();
     // A resize or a paste is no answer.
     assert!(manager.handle_event(Event::Resize(80, 24)).is_continue());
     assert!(manager.handle_event(Event::Paste("y".to_string())).is_continue());
@@ -965,9 +969,11 @@ fn assert_copied(setup: &Setup, ids: &[&str]) {
 fn shift_c_moves_what_it_copied_to_history() {
     let setup = Setup::new();
     let mut manager = setup.manager();
-    let block = json!({"id": BLOCK});
-    let block = block.as_object().unwrap();
-    setup.store.add_annotation(SESSION, block, "new", "", None).unwrap();
+    let block = SeenBlock {
+        id: BLOCK.to_string(),
+        ..SeenBlock::default()
+    };
+    setup.store.add_annotation(SESSION, &block, "new", "", None).unwrap();
     assert!(press(&mut manager, KeyCode::Char('C'), KeyModifiers::SHIFT).is_continue());
     assert_eq!(
         manager.message,
@@ -977,7 +983,10 @@ fn shift_c_moves_what_it_copied_to_history() {
     let doc = setup.doc();
     assert_eq!(setup.pending(SESSION), ["a7"]);
     let entry = &doc.history[1];
-    assert_eq!((entry.pasted_into_name.as_str(), entry.sent), ("clipboard", false));
+    assert_eq!(
+        (entry.pasted_into_name.as_str(), entry.pressed_enter),
+        ("clipboard", false)
+    );
     assert_eq!(entry.annotations.len(), 3);
 }
 

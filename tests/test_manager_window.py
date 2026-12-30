@@ -17,7 +17,7 @@ def annotation(annotation_id, block=BLOCK):
 
 
 def block(label):
-    return {"label": label, "window": {"id": "window:1", "label": "api", "index": 1}}
+    return {"window": "window:1", "label": label, "title": "", "cwd": ""}
 
 
 @pytest.fixture
@@ -32,13 +32,14 @@ def store(tmp_path):
 
     def write(session_id, label, pending, history=()):
         doc = {"version": 1, "session": {"id": session_id, "label": label},
+               "windows": {"window:1": {"label": "api", "index": 1}},
                "blocks": {BLOCK: block("claude"), OTHER_BLOCK: block("logs")},
                "pending": pending, "history": list(history), "next_id": 10}
         path(session_id).write_text(json.dumps(doc), encoding="utf-8")
 
     write(SESSION, "gentle-marsh", [annotation("a1"), annotation("a2"), annotation("a3", OTHER_BLOCK)],
-          [{"id": "p5", "pasted_at": "2026-12-20T11:00:00Z", "into": BLOCK, "into_name": "claude",
-            "sent": True, "annotations": [annotation("a4")]}])
+          [{"id": "p5", "pasted_at": "2026-12-20T11:00:00Z", "pasted_into": BLOCK,
+            "pasted_into_name": "claude", "pressed_enter": True, "annotations": [annotation("a4")]}])
     write(OTHER_SESSION, "restless-atoll", [annotation("a1")])
 
     def read(session_id=SESSION):

@@ -1,0 +1,28 @@
+# cargo-about's settings for scripts/package-release.sh, which writes the licenses into the release archives.
+# https://embarkstudios.github.io/cargo-about/cli/generate/config.html
+
+# If a crate offers a choice, the first one listed here is used.
+accepted = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib"]
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-unknown-linux-musl",
+    "x86_64-unknown-linux-musl",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# rex-annotate itself, which has its own LICENSE file.
+private = { ignore = true }
+
+# Only macros use this crate, so it isn't in the program. cargo-about can't leave macros out.
+[unicode-ident]
+accepted = ["Unicode-3.0"]
+
+# cargo-about doesn't recognize this file by itself. If the file changes, the build fails.
+[ryu.clarify]
+license = "Apache-2.0 OR BSL-1.0"
+
+[[ryu.clarify.files]]
+path = "LICENSE-APACHE"
+license = "Apache-2.0"
+checksum = "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"

@@ -23,9 +23,9 @@ M.defaults = {
     send = "cmd+s",
     paste = "cmd+shift+s",
   },
-  -- The CLI, built by install.sh, sits two levels up from lua/rex-annotate/. The
-  -- path goes through the installed symlink, and the system resolves ".." from
-  -- its target.
+  -- The CLI sits two levels up from lua/rex-annotate/, both in a release and in a
+  -- source checkout, where install.sh builds it. The path goes through the
+  -- installed symlink, if there is one, and the system resolves ".." from its target.
   bin = module_dir() .. "/../../bin/rex-annotate",
   data_dir = nil, -- store directory; the CLI's default when nil
   copy = true, -- also run pane.copy before reading the clipboard
@@ -55,7 +55,8 @@ end
 local function command(name, ctx, extra)
   local file = io.open(cfg.bin)
   if not file then
-    error("rex-annotate isn't built; run its install.sh")
+    error("rex-annotate: its program is missing from " .. cfg.bin
+      .. ". Reinstall rex-annotate, or run install.sh in a source checkout.")
   end
   file:close()
   local argv = { cfg.bin }

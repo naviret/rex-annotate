@@ -47,6 +47,15 @@ def rust_bin():
     return os.path.join(target, "debug", "rex-annotate")
 
 
+@pytest.fixture
+def rex(rust_bin):
+    """The real rex CLI, as the program finds it."""
+    found = subprocess.run([rust_bin, "rex-path"], capture_output=True, text=True)
+    if found.returncode != 0:
+        pytest.skip(found.stderr.strip())
+    return found.stdout.strip()
+
+
 def canned():
     return {
         "session.view": {

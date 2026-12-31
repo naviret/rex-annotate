@@ -9,7 +9,7 @@ use ratatui::widgets::{Paragraph, Wrap};
 
 use crate::text::collapse::CollapsedLine;
 
-pub const ACCENT: Style = Style::new().cyan();
+pub const ACCENT: Style = Style::new().blue();
 pub const DIM: Style = Style::new().gray().dim();
 pub const COMMENT: Style = Style::new().green();
 pub const MARK: Style = Style::new().magenta().bold();
@@ -41,6 +41,27 @@ pub fn take_bottom(area: &mut Rect, rows: u16) -> Rect {
 /// Draw one row of text, cut to fit.
 pub fn draw_line(frame: &mut Frame, area: Rect, text: &str, style: Style) {
     frame.render_widget(Line::styled(fit(text, area.width), style), area);
+}
+
+/// A line of key hints with `separator` between them. The first word of a hint is its key;
+/// a hint that starts with `!` is a warning.
+pub fn hint_line<'a>(text: &'a str, separator: &'a str) -> Line<'a> {
+    let mut line = Line::default();
+    for (i, hint) in text.split(separator).enumerate() {
+        if i > 0 {
+            line.push_span(Span::styled(separator, DIM));
+        }
+        let start = hint.len() - hint.trim_start().len();
+        if hint[start..].starts_with('!') {
+            line.push_span(Span::styled(hint, WARNING.bold()));
+            continue;
+        }
+        let key_end = hint[start..].find(' ').map_or(hint.len(), |length| start + length);
+        let (key, words) = hint.split_at(key_end);
+        line.push_span(Span::styled(key, ACCENT.bold()));
+        line.push_span(Span::raw(words));
+    }
+    line
 }
 
 /// Draw a horizontal line with a title in it.

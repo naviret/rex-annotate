@@ -15,8 +15,8 @@ use crate::text::names;
 use crate::trace::Trace;
 use crate::windows::comment_box::CommentBox;
 use crate::windows::draw::{
-    ACCENT, DIM, WARNING, draw_line, draw_message, draw_rule, draw_selection_line, fit, message_rows, take_bottom,
-    take_top,
+    ACCENT, DIM, WARNING, draw_line, draw_message, draw_rule, draw_selection_line, fit, hint_line, message_rows,
+    take_bottom, take_top,
 };
 use crate::windows::terminal::{Screen, is_cancel, is_control};
 
@@ -158,7 +158,8 @@ impl AnnotateWindow {
         self.draw_selection(frame, &mut rest, selection_rows);
         draw_rule(frame, take_top(&mut rest, 1), "Comment");
         draw_rule(frame, footer_rule, "");
-        draw_line(frame, keys, " ⌘S save   Esc cancel   ^R re-read clipboard", ACCENT);
+        let hints = fit(" ⌘S save   Esc cancel   ^R re-read clipboard", keys.width);
+        frame.render_widget(hint_line(&hints, "   "), keys);
         self.draw_status(frame, status);
         self.comment.draw(frame, rest);
     }

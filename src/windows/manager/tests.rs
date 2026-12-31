@@ -278,7 +278,7 @@ fn styles_show_the_cursor_the_marks_and_what_the_box_is_for() {
     assert!(is_reversed(0, 5) && is_reversed(79, 5) && !is_reversed(0, 6));
     assert!(is_reversed(15, 0) && !is_reversed(28, 0));
     assert_eq!(browsing[(6, 5)].fg, Color::Magenta);
-    assert_eq!(browsing[(0, 13)].fg, Color::Cyan);
+    assert_eq!(Some(browsing[(0, 13)].fg), ACCENT.fg);
 
     keys(&mut manager, "e");
     let (editing, _) = buffer(&mut manager, 80, 28);
@@ -883,10 +883,17 @@ fn the_keys_start_with_the_number_of_errors() {
     assert!(rows[24].starts_with(" ! 2 errors · e edit") && rows[24].ends_with("d delete"));
     assert!(rows[25].starts_with(" space mark · x delete marked"));
     let (buffer, _) = buffer(&mut manager, 80, 28);
-    let colors = [1, 10, 12].map(|x| buffer[(x, 24)].fg);
-    assert_eq!(colors, [Color::Yellow, Color::Yellow, Color::Cyan]);
-    let is_bold = [1, 10, 12].map(|x| buffer[(x, 24)].modifier.contains(Modifier::BOLD));
-    assert_eq!(is_bold, [true, true, false]);
+    let has_style = |x, y, style: Style| {
+        let cell = &buffer[(x, y)];
+        (cell.fg, cell.modifier) == (style.fg.unwrap_or_default(), style.add_modifier)
+    };
+    // "! 2 errors · e edit", then "space mark · x delete marked" in the next row.
+    assert!((1..=10).all(|x| has_style(x, 24, WARNING.bold())));
+    assert!(has_style(12, 24, DIM) && has_style(14, 24, ACCENT.bold()));
+    assert!((16..=19).all(|x| has_style(x, 24, Style::new())));
+    assert!((1..=5).all(|x| has_style(x, 25, ACCENT.bold())));
+    assert!((7..=10).all(|x| has_style(x, 25, Style::new())));
+    assert!(has_style(12, 25, DIM) && has_style(14, 25, ACCENT.bold()));
 }
 
 #[test]

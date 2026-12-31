@@ -378,6 +378,37 @@ class Harness:
             raise Fail(f"clipboard holds {got[:200]!r}")
         return "c copied the Markdown to the X clipboard"
 
+    def focused(self) -> str:
+        view = self.api("session.view", {"session_id": self.session}, session=self.session)
+        return next(w["focused_block_id"] for w in view["windows"] if w["window_id"] == view["active_window_id"])
+
+    def focus(self, block: str) -> None:
+        self.api("session.focus_block", {"session_id": self.session, "block_id": block}, session=self.session)
+
+    def focus_returns(self) -> str:
+        # Rex focuses the last pane when a program exits, so the action starts from the first one.
+        split = self.api("session.new_split", {
+            "session_id": self.session, "anchor_id": self.block, "direction": "horizontal", "side": "after",
+            "layout": {"block": {"flavor": "com.superlogical.terminal.shell"}}}, session=self.session)
+        other = split["block_ids"][0]
+        for action, label, shown, key in (("rex_annotate", ANNOTATE_LABEL, "Annotate", "escape"),
+                                          ("rex_annotate_manager", MANAGER_LABEL, "Pending", "q")):
+            # The pane focused while the window is open, if any, and the one focused after it closes.
+            for moved_to, want in ((None, self.block), (other, other)):
+                self.focus(self.block)
+                self.do(action)
+                layer = self.wait_block(label)
+                self.wait_screen(layer, shown)
+                if self.focused() != layer:
+                    raise Fail(f"{label} opened without the focus")
+                if moved_to:
+                    self.focus(moved_to)
+                self.send_key(layer, key)
+                self.wait_block(label, present=False)
+                if self.focused() != want:
+                    raise Fail(f"{label} closed and left the focus on {self.focused()}, expected {want}")
+        return "both windows gave it back to the first of two panes, and left it on a pane focused meanwhile"
+
     def cleanup(self) -> None:
         if self.procs:
             self.run("server", "stop", check=False, timeout=10)
@@ -407,6 +438,7 @@ class Harness:
             self.step("send action when Enter fails", self.enter_fails)
             self.step("manager action", self.manager)
             self.step("manager copy (c)", self.manager_copy)
+            self.step("focus after a window closes", self.focus_returns)
         except Fail as e:
             ok = False
             if not self.steps or self.steps[-1][1]:

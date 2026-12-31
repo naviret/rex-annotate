@@ -180,6 +180,8 @@ rex-annotate rex-path                            # the rex CLI it uses
 
 The keys don't wait on the `rex` CLI: the Lua module makes the Rex calls itself. ⌘A asks the app to copy the selection and waits for it, looks up the names and directory, and passes them to the window with `--context`. ⌘S and ⇧⌘S get the Markdown from `render --json`, paste it, then record the paste with `move-to-history`.
 
+Both windows run in a small `sh` script that asks Rex to close their block when the program is done. Rex then returns the focus to the pane you came from; when a program just exits, it focuses the last pane instead. After an error the window stays open, so you can read the message.
+
 The manager, and commands you run yourself, talk to Rex with the `rex` CLI, found from `$REX_ANNOTATE_REX`, then `$REX_BIN_DIR` and `PATH` (Rex sets both in its terminals), then on macOS the server the app runs (`~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/…/rex`) and the copy inside the app. The lookup only accepts a file named exactly `rex`, because the case-insensitive filesystem would otherwise match the app's own `Rex` binary.
 
 ## Other options

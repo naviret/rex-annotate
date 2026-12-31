@@ -28,7 +28,6 @@ M.defaults = {
   -- installed symlink, if there is one, and the system resolves ".." from its target.
   bin = module_dir() .. "/../../bin/rex-annotate",
   data_dir = nil, -- store directory; the CLI's default when nil
-  copy = true, -- also run pane.copy before reading the clipboard
   bounds = {
     annotate = { 0.15, 0.15, 0.7, 0.6 },
     manager = { 0.06, 0.06, 0.88, 0.88 },
@@ -163,7 +162,7 @@ end
 -- Without an app there is nothing to copy with; the clipboard then holds
 -- whatever was copied last.
 local function copy_selection(ctx)
-  if not cfg.copy or not ctx.client_id or not can_copy(ctx.client_id) then
+  if not ctx.client_id or not can_copy(ctx.client_id) then
     return
   end
   pcall(rex.call, "client.perform", { client_id = ctx.client_id, action = "pane.copy", timeout_ms = 3000 })

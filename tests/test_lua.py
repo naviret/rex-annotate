@@ -9,7 +9,8 @@ from conftest import BLOCK, OTHER_BLOCK, ROOT, SESSION, WINDOW
 
 LUA = os.path.join(ROOT, "lua", "rex-annotate", "init.lua")
 # Runs the annotate action for a block with a stand-in for Rex's Lua API, whose session.view answers
-# VIEW, and prints the --context it gives the window as JSON.
+# VIEW and whose client has ACTIONS, and prints each action the client is asked to perform, then the
+# --context it gives the window as JSON.
 RUN_ANNOTATE = """
 local function encode(value)
   if type(value) ~= "table" then
@@ -26,7 +27,10 @@ local actions = {}
 rex = {
   action = function(action) actions[action.name] = action.run end,
   bind = function() end,
-  call = function(method) return method == "session.view" and VIEW or nil end,
+  call = function(method, params)
+    if method == "client.perform" then print(params.client_id .. " " .. params.action) end
+    return ({ ["session.view"] = VIEW, ["client.inspect"] = { actions = ACTIONS } })[method]
+  end,
   block = { call = function(_, method) return ({ title = { title = "vim" }, pwd = { pwd = "/work" } })[method] end },
   json = { encode = encode },
   layout = { block = function(block) return block end },
@@ -39,7 +43,7 @@ rex = {
   },
 }
 dofile(INIT).setup({ bin = BIN })
-actions.rex_annotate({ session_id = SESSION, block_id = BLOCK })
+actions.rex_annotate({ session_id = SESSION, block_id = BLOCK, client_id = "client:1" })
 """
 
 
@@ -75,11 +79,12 @@ def to_lua(value):
     return json.dumps(value, ensure_ascii=False)
 
 
-def run_annotate(tmp_path, view, block_id, program):
+def run_annotate(tmp_path, view, block_id, program, client_actions=()):
     lua = shutil.which("luajit") or shutil.which("lua")
     if not lua:
         pytest.skip("no Lua interpreter (luajit or lua) on PATH")
-    values = {"VIEW": view, "INIT": LUA, "BIN": program, "SESSION": SESSION, "BLOCK": block_id}
+    values = {"VIEW": view, "ACTIONS": [{"name": name} for name in client_actions], "INIT": LUA, "BIN": program,
+              "SESSION": SESSION, "BLOCK": block_id}
     script = tmp_path / "run_annotate.lua"
     script.write_text("".join(f"{k} = {to_lua(v)}\n" for k, v in values.items()) + RUN_ANNOTATE, encoding="utf-8")
     return subprocess.run([lua, str(script)], capture_output=True, text=True)
@@ -120,6 +125,18 @@ def test_lua_and_rust_find_a_block_the_same_way(tmp_path, data_dir, rust_bin, fa
     if "window" in saved:
         saved["window"] = {"id": saved["window"], **doc["windows"][saved["window"]]}
     assert (context["session"], block) == (doc["session"], saved)
+
+
+@pytest.mark.parametrize("client_actions, performed", [
+    (["pane.close", "pane.copy"], ["client:1 pane.copy"]),
+    (["pane.close"], []),
+], ids=["can copy", "can't copy"])
+def test_annotate_copies_the_selection_when_the_client_can(tmp_path, rust_bin, client_actions, performed):
+    r = run_annotate(tmp_path, VIEW, BLOCK, rust_bin, client_actions)
+    assert r.returncode == 0, r.stderr
+    *before_window, context = r.stdout.splitlines()
+    assert before_window == performed
+    assert json.loads(context)["block"]["id"] == BLOCK
 
 
 def test_lua_says_when_the_program_is_missing(tmp_path):

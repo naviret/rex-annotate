@@ -186,8 +186,6 @@ The manager, and commands you run yourself, talk to Rex with the `rex` CLI, foun
 
 ```lua
 require("rex-annotate").setup{
-  bin = "/path/to/rex-annotate", -- the program, if it isn't the bin/rex-annotate that install.sh builds
-  copy = true,                   -- also run Rex's Copy action before reading the clipboard
   bounds = {                     -- floating window positions, as fractions of the window
     annotate = { 0.15, 0.15, 0.7, 0.6 },
     manager = { 0.06, 0.06, 0.88, 0.88 },

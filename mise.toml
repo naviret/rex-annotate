@@ -36,3 +36,14 @@ run = "python tests/integration/app/run.py --measure 5"
 [tasks."integration:headless"]
 description = "Test the plugin with a Rex server on Linux, after pytest, in a throwaway Ubuntu container ($CONTAINER_CLI, default docker)"
 run = "sh tests/integration/headless/run-in-container.sh"
+
+[tasks.package]
+description = "Build a release archive, such as: mise run package aarch64-apple-darwin"
+run = "scripts/package-release.sh"
+
+# Writes the licenses into the archive. Installed only for this task. There is no build for Intel Macs.
+[tasks.package.tools."github:EmbarkStudios/cargo-about"]
+version = "0.9.3"
+platforms.macos-arm64.checksum = "sha256:45520df8680978a6e7c4023ace0e3f311c73efc208cd68e5a7f4ed4822fa0349"
+platforms.linux-arm64.checksum = "sha256:eb4d9ff6ebd2518152a8308729431a04b3836e71d2bd5ead7aea69f91a71162e"
+platforms.linux-x64.checksum = "sha256:3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4"

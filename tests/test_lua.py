@@ -58,11 +58,7 @@ def test_lua_syntax():
     pytest.skip("no Lua interpreter (luac, luajit or lua) on PATH")
 
 
-def test_rex_config_check(tmp_path, rust_bin):
-    found = subprocess.run([rust_bin, "rex-path"], capture_output=True, text=True)
-    if found.returncode != 0:
-        pytest.skip(found.stderr.strip())
-    rex = found.stdout.strip()
+def test_rex_config_check(tmp_path, rex):
     os.symlink(os.path.join(ROOT, "lua", "rex-annotate"), tmp_path / "rex-annotate")
     (tmp_path / "init.lua").write_text('require("rex-annotate").setup{ keys = { paste = false } }\n')
     r = subprocess.run([rex, "--autostart=false", "config", "check", str(tmp_path / "init.lua")],
@@ -126,6 +122,9 @@ def test_lua_and_rust_find_a_block_the_same_way(tmp_path, data_dir, rust_bin, fa
     assert (context["session"], block) == (doc["session"], saved)
 
 
-def test_lua_says_when_the_program_is_not_built(tmp_path):
-    r = run_annotate(tmp_path, VIEW, BLOCK, str(tmp_path / "missing"))
-    assert r.returncode != 0 and "rex-annotate isn't built; run its install.sh" in r.stderr
+def test_lua_says_when_the_program_is_missing(tmp_path):
+    missing = str(tmp_path / "missing")
+    r = run_annotate(tmp_path, VIEW, BLOCK, missing)
+    assert r.returncode != 0
+    assert (f"rex-annotate: its program is missing from {missing}. "
+            "Reinstall rex-annotate, or run install.sh in a source checkout.") in r.stderr

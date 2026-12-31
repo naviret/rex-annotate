@@ -1,0 +1,161 @@
+name: Release
+
+# A v* tag builds and tests the four archives and writes a draft release.
+# A run by hand does the same without the release; its archives stay with the run as artifacts.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+jobs:
+  check:
+    name: version, changelog and unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is v and the version in Cargo.toml
+        if: github.event_name == 'push'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, but Cargo.toml has version $version"
+            exit 1
+          fi
+      - name: CHANGELOG.md has a section for the version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          awk -v version="$version" '/^## / { found = $2 == version; next } found' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section \"## $version\""
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notes
+          path: notes.md
+      - uses: jdx/mise-action@v5
+      - run: mise run test:rust -- --locked
+
+  build:
+    name: build (${{ matrix.platform }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: darwin-arm64, target: aarch64-apple-darwin, os: macos-26 }
+          - { platform: darwin-amd64, target: x86_64-apple-darwin, os: macos-26 }
+          - { platform: linux-arm64, target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { platform: linux-amd64, target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: mise exec -- rustup target add ${{ matrix.target }}
+      # Builds with --locked, for macOS 15 or later on a Mac. Fails if a Linux program isn't static.
+      - run: mise run package ${{ matrix.target }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rex-annotate-${{ matrix.platform }}
+          path: dist/rex-annotate-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error
+
+  # Tests the archives as they were uploaded, on machines that didn't build them. Rex's installer is
+  # a script from the internet. It runs only here, after the programs are built, so it can't change
+  # them.
+  test:
+    name: test (${{ matrix.platform }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: darwin-arm64, os: macos-26 }
+          # An ARM Mac, which runs the Intel program with Rosetta.
+          - { platform: darwin-amd64, os: macos-26 }
+          - { platform: linux-arm64, os: ubuntu-24.04-arm }
+          - { platform: linux-amd64, os: ubuntu-24.04 }
+    runs-on: ${{ matrix.os }}
+    env:
+      REX_ANNOTATE_ARCHIVE: ${{ github.workspace }}/dist/rex-annotate-${{ matrix.platform }}.tar.gz
+      REX_ANNOTATE_RUST_BIN: ${{ github.workspace }}/dist/rex-annotate/bin/rex-annotate
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: rex-annotate-${{ matrix.platform }}
+          path: dist
+      - run: tar -xzf "$REX_ANNOTATE_ARCHIVE" -C dist
+      - run: '"$REX_ANNOTATE_RUST_BIN" --version'
+      - name: Install Rex and LuaJIT (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install --cask rex-app
+          # -s: the app has a dangling symlink inside, which plain -r fails on.
+          xattr -drs com.apple.quarantine /Applications/Rex.app
+          brew install luajit
+      - name: Install Rex and Lua (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends lua5.4
+      - uses: jdx/mise-action@v5
+      - run: mise run setup
+      # The program from the archive runs all of these tests.
+      - run: mise run test -- -rs
+      # musl instead of glibc, then glibc 2.17 from 2012.
+      - name: Run in Alpine and CentOS 7 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          for image in alpine:3 centos:7; do
+            echo "=== $image ==="
+            docker run --rm -i "$image" sh -ec '
+              tar -xzf - -C /opt
+              program=/opt/rex-annotate/bin/rex-annotate
+              $program --version
+              $program --data-dir /tmp/data add --session session:1 --block block:1 --selection text --comment comment
+              $program --data-dir /tmp/data list | grep comment
+            ' < "$REX_ANNOTATE_ARCHIVE"
+          done
+
+  release:
+    name: draft release
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-24.04
+    # The only job that can write.
+    permissions:
+      contents: write
+      id-token: write # with attestations: to sign where the archives were built
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: notes
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: rex-annotate-*
+          merge-multiple: true
+          path: dist
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum rex-annotate-{darwin,linux}-{arm64,amd64}.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+      # GitHub has no attestations for a user's private repo.
+      - uses: actions/attest-build-provenance@v4
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-path: dist/*.tar.gz
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "rex-annotate $GITHUB_REF_NAME" --notes-file notes.md dist/*

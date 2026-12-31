@@ -9,6 +9,11 @@ local TERMINAL = "com.superlogical.terminal"
 local SHELL = "com.superlogical.terminal.shell"
 local SAVE_KEY = "\19" -- Ctrl+S, the save key of both windows
 local LABELS = { annotate = "rex-annotate", manager = "rex-annotate manager" }
+-- Runs a window's program, its arguments, then closes the window's block. Rex returns the focus to the
+-- pane you came from when a block is closed, but not when its program exits. After an error the block
+-- stays open, so the message can be read. exit 0 lets Rex remove the block if the close fails.
+local RUN_THEN_CLOSE = '"$@" || exit; '
+  .. '"$REX_BIN_DIR/rex" --autostart=false --timeout 2s block close "$REX_BLOCK" >/dev/null 2>&1; exit 0'
 
 local function module_dir()
   local src = (debug and debug.getinfo(1, "S").source) or ""
@@ -182,6 +187,10 @@ local function open(ctx, kind)
     details(ctx, block)
     extra = { "--context", rex.json.encode({ session = session, block = block }) }
   end
+  local argv = { "/bin/sh", "-c", RUN_THEN_CLOSE, "rex-annotate" }
+  for _, a in ipairs(command(kind, ctx, extra)) do
+    argv[#argv + 1] = a
+  end
   local res, err = rex.session.new_layer({
     session_id = ctx.session_id,
     window_id = block.window and block.window.id,
@@ -190,7 +199,7 @@ local function open(ctx, kind)
     layout = rex.layout.block({
       flavor = SHELL,
       label = LABELS[kind],
-      options = { command = command(kind, ctx, extra) },
+      options = { command = argv },
     }),
   })
   if not res then

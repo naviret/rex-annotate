@@ -1,5 +1,6 @@
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::style::Color;
 
 use super::*;
 
@@ -224,7 +225,7 @@ fn only_the_bar_is_coloured() {
     let comment = comment_box("ab|");
     terminal.draw(|frame| comment.draw(frame, frame.area())).unwrap();
     let buffer = terminal.backend().buffer();
-    assert_eq!(buffer[(0, 0)].fg, Color::Cyan);
+    assert_eq!(Some(buffer[(0, 0)].fg), ACCENT.fg);
     assert_eq!(buffer[(2, 0)].fg, Color::Reset);
 }
 

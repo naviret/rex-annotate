@@ -4,6 +4,7 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::CellWidth;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::style::Style;
 use serde_json::json;
 
 use super::*;
@@ -139,6 +140,23 @@ fn text_too_wide_is_cut() {
     assert_eq!(rows[3], "┃ 0123456789abcdefg…");
     assert_eq!(rows[4], "┃ 日本語日本語日本…");
     assert_eq!(rows[22], " ⌘S save   Esc canc…");
+}
+
+#[test]
+fn only_the_keys_of_the_hints_are_coloured() {
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    terminal.draw(|frame| window("x").draw(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let has_style = |x, style: Style| {
+        let cell = &buffer[(x, 22)];
+        (cell.fg, cell.modifier) == (style.fg.unwrap_or_default(), style.add_modifier)
+    };
+    // "⌘S save   Esc cancel"
+    assert!((1..=2).all(|x| has_style(x, ACCENT.bold())));
+    assert!((3..=7).all(|x| has_style(x, Style::new())));
+    assert!((8..=10).all(|x| has_style(x, DIM)));
+    assert!((11..=13).all(|x| has_style(x, ACCENT.bold())));
+    assert!((15..=20).all(|x| has_style(x, Style::new())));
 }
 
 #[test]

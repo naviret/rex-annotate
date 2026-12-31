@@ -24,8 +24,8 @@ use crate::text::{markdown, names};
 use crate::trace::Trace;
 use crate::windows::comment_box::CommentBox;
 use crate::windows::draw::{
-    ACCENT, COMMENT, DIM, MARK, WARNING, draw_line, draw_message, draw_selection_line, fit, message_rows, take_bottom,
-    take_top, wrap,
+    ACCENT, COMMENT, DIM, MARK, WARNING, draw_line, draw_message, draw_selection_line, fit, hint_line, message_rows,
+    take_bottom, take_top, wrap,
 };
 use crate::windows::manager::tree::{Folds, Node, NodeKey, NodeKind, Part, Row, Tab};
 use crate::windows::terminal::{Screen, is_cancel, is_control};
@@ -43,6 +43,8 @@ const HELP: [&str; 11] = [
     "Tab history",
     "q quit",
 ];
+/// Drawn between the keys.
+const SEPARATOR: &str = " · ";
 /// How many rows Page Up and Page Down move.
 const PAGE: isize = 10;
 
@@ -652,17 +654,7 @@ impl<'a> Manager<'a> {
         let help = wrap_items(&items, usize::from(rest.width.saturating_sub(2)));
         let area = take_bottom(rest, help.len() as u16);
         for (line, row) in help.iter().zip(area.rows()) {
-            // Only the first line starts with the errors.
-            let (errors, keys) = match line.strip_prefix(&errors) {
-                Some(keys) => (errors.as_str(), keys),
-                None => ("", line.as_str()),
-            };
-            let line = Line::from(vec![
-                Span::raw(" "),
-                Span::styled(errors, WARNING.bold()),
-                Span::styled(keys, ACCENT),
-            ]);
-            frame.render_widget(line, row);
+            frame.render_widget(hint_line(&format!(" {line}"), SEPARATOR), row);
         }
     }
 
@@ -876,8 +868,8 @@ fn wrap_items(items: &[&str], width: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for item in items {
         match lines.last_mut() {
-            Some(line) if line.chars().count() + 3 + item.chars().count() <= width => {
-                line.push_str(" · ");
+            Some(line) if line.chars().count() + SEPARATOR.chars().count() + item.chars().count() <= width => {
+                line.push_str(SEPARATOR);
                 line.push_str(item);
             }
             _ => lines.push((*item).to_string()),

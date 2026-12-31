@@ -4,9 +4,11 @@ use ratatui::Frame;
 use ratatui::buffer::CellWidth;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Position, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::Span;
 use ratatui_textarea::{CursorMove, TextArea, WrapMode};
+
+use crate::windows::draw::ACCENT;
 
 /// Drawn at the left of every row.
 const BAR: &str = "┃ ";
@@ -130,7 +132,7 @@ impl CommentBox {
         let mut text_area = area;
         if area.width >= 4 {
             for row in area.rows() {
-                frame.render_widget(Span::styled(BAR, Color::Cyan), row);
+                frame.render_widget(Span::styled(BAR, ACCENT), row);
             }
             text_area.x += 2;
             text_area.width -= 2;
